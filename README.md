@@ -4,36 +4,37 @@ A full-stack AI-powered travel recommendation and management platform.
 
 ## Project Structure
 
-`
+```text
 Travel-Recommendation-System/
-+-- TravelRecommendationSystem/   # Frontend (JSP + Maven Tomcat)
-+-- TravelManagementSystem/       # Backend (Spring Boot REST API)
-`
++-- src/            # Backend (Spring Boot REST API)
++-- pom.xml         # Backend Maven configuration
++-- frontend/       # Frontend (React + Vite)
+```
 
-## Frontend - TravelRecommendationSystem
+## Frontend - React (Vite)
 
-Built with JSP, Bootstrap 5, and Vanilla JS. Served via Apache Tomcat.
+Built with React 18, React Router, Vite, and Bootstrap 5.
 
 ### Run
-`
-cd TravelRecommendationSystem
-mvn tomcat7:run
-`
-Access at: http://localhost:8090
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Access at: http://localhost:5173 (proxies `/backend` to `http://localhost:8080`).
 
-## Backend - TravelManagementSystem
+## Backend - Spring Boot
 
 Built with Spring Boot 4, Spring Security, JWT, JPA/Hibernate, MySQL.
 
 ### Prerequisites
 - Java 21+, MySQL 8.x on port 3306
-- Create database: travel
+- Create database: `travel`
 
 ### Run
-`
-cd TravelManagementSystem
+```bash
 ./mvnw spring-boot:run
-`
+```
 API at: http://localhost:8080
 
 ### Default Admin Credentials
@@ -41,12 +42,12 @@ API at: http://localhost:8080
 - admin@gmail.com / admin123
 
 ## Tech Stack
-- Frontend: JSP, Bootstrap 5, JavaScript
+- Frontend: React, Vite, React Router, Bootstrap 5
 - Backend: Spring Boot 4, Spring Security
 - Auth: JWT
 - Database: MySQL 8 + Hibernate JPA
 - Email: JavaMail (Gmail SMTP)
-- Build: Maven
+- Build: Maven, npm
 
 ## Author
 Shriram Gawali - github.com/gawalishriram
