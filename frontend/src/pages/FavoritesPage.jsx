@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRequest, DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../api/client';
+import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../api/client';
+import { wishlistService } from '../services/wishlistService';
 import { useAuth } from '../context/AuthContext';
 import UserLayout from '../components/UserLayout';
 import AlertBanner from '../components/AlertBanner';
@@ -17,14 +18,14 @@ export default function FavoritesPage() {
   const loadFavorites = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiRequest('/favorites', { token: user?.token });
+      const data = await wishlistService.getWishlist(user?.token);
       setFavorites(Array.isArray(data) ? data : data?.data || []);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         logoutUser();
         return;
       }
-      setAlert({ type: 'danger', text: err.message || 'Unable to load favorites.' });
+      setAlert({ type: 'danger', text: err.message || 'Unable to load wishlist.' });
     } finally {
       setLoading(false);
     }
@@ -37,18 +38,15 @@ export default function FavoritesPage() {
   const handleRemove = async (destinationId) => {
     setRemovingId(destinationId);
     try {
-      await apiRequest(`/favorites/remove/${encodeURIComponent(destinationId)}`, {
-        method: 'DELETE',
-        token: user?.token,
-      });
-      setAlert({ type: 'info', text: 'Removed from favorites.' });
+      await wishlistService.removeFromWishlist(destinationId, user?.token);
+      setAlert({ type: 'info', text: 'Removed from wishlist.' });
       setFavorites((prev) => prev.filter((f) => f.destinationId !== destinationId));
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         logoutUser();
         return;
       }
-      setAlert({ type: 'danger', text: err.message || 'Unable to remove favorite.' });
+      setAlert({ type: 'danger', text: err.message || 'Unable to remove from wishlist.' });
     } finally {
       setRemovingId(null);
     }
@@ -56,21 +54,21 @@ export default function FavoritesPage() {
 
   return (
     <UserLayout
-      title="My Favorites"
+      title="Wishlist"
       subtitle="Your saved travel destinations wishlist"
     >
       <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
         <div>
           <h2 className="fw-bold mb-1">
             <i className="fa-solid fa-heart text-danger me-2" />
-            Saved Favorites
+            Saved Wishlist
           </h2>
           <p className="text-muted mb-0">
             Revisit your dream places or book your next getaway directly.
           </p>
         </div>
-        <Link to="/recommendations" className="btn btn-primary rounded-pill px-4">
-          <i className="fa-solid fa-wand-magic-sparkles me-2" /> Discover More
+        <Link to="/trip-finder" className="btn btn-primary rounded-pill px-4">
+          <i className="fa-solid fa-wand-magic-sparkles me-2" /> Trip Finder
         </Link>
       </div>
 
@@ -79,17 +77,17 @@ export default function FavoritesPage() {
       {loading ? (
         <div className="text-center py-5">
           <div className="spinner-border text-primary" style={{ width: '3rem', height: '3rem' }} />
-          <p className="mt-3 text-muted fw-semibold">Loading your saved favorites...</p>
+          <p className="mt-3 text-muted fw-semibold">Loading your saved wishlist...</p>
         </div>
       ) : favorites.length === 0 ? (
         <div className="card border-0 shadow-sm rounded-4 p-5 text-center">
           <i className="fa-regular fa-heart mb-3" style={{ fontSize: '4rem', color: '#cbd5e1' }} />
-          <h5 className="text-muted fw-bold">No favorites yet!</h5>
+          <h5 className="text-muted fw-bold">Your wishlist is empty!</h5>
           <p className="text-muted mb-4">
             Start exploring destinations and tap the heart icon to save them here.
           </p>
           <div>
-            <Link to="/recommendations" className="btn btn-primary rounded-pill px-5">
+            <Link to="/destinations" className="btn btn-primary rounded-pill px-5">
               <i className="fa-solid fa-compass me-1" /> Explore Destinations
             </Link>
           </div>
@@ -178,7 +176,7 @@ export default function FavoritesPage() {
                         )}
                       </button>
                       <Link
-                        to={`/booking?destinationId=${place.destinationId}`}
+                        to={`/bookings?destinationId=${place.destinationId}`}
                         className="btn btn-primary rounded-pill flex-fill btn-sm fw-semibold"
                       >
                         <i className="fa-solid fa-ticket me-1" /> Book Now

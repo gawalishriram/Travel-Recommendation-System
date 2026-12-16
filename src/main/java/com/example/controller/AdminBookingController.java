@@ -1,25 +1,20 @@
 package com.example.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.dto.BookingDTO;
 import com.example.service.BookingService;
 
-/**
- * Controller providing admin‑only endpoints for managing bookings.
- *
- * The existing {@link BookingController} exposes user‑focused endpoints under
- * {@code /bookings} and {@code /api/bookings}.  Some front‑end code expects the
- * admin endpoint to be available at {@code /admin/bookings} rather than the
- * nested path {@code /bookings/admin/all}.  To maintain backward compatibility
- * while fixing the UI, we introduce this dedicated controller that maps to the
- * expected URL.
- */
 @RestController
 @RequestMapping("/admin/bookings")
 public class AdminBookingController {
@@ -30,12 +25,22 @@ public class AdminBookingController {
         this.bookingService = bookingService;
     }
 
-    /**
-     * Returns all bookings in the system.  This endpoint is intended for admin
-     * users; security configuration should restrict access accordingly.
-     */
     @GetMapping
     public ResponseEntity<List<BookingDTO>> getAllBookings() {
         return ResponseEntity.ok(bookingService.getAllBookings());
+    }
+
+    @PutMapping("/{bookingId}/complete")
+    public ResponseEntity<BookingDTO> markCompleted(@PathVariable Integer bookingId) {
+        return ResponseEntity.ok(bookingService.markBookingCompleted(bookingId));
+    }
+
+    @PutMapping("/{bookingId}/cancel")
+    public ResponseEntity<BookingDTO> cancelByAdmin(
+            @PathVariable Integer bookingId,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication auth) {
+        String reason = body != null ? body.get("reason") : "Cancelled by administrator";
+        return ResponseEntity.ok(bookingService.cancelBooking(Integer.valueOf(auth.getName()), bookingId, reason, true));
     }
 }

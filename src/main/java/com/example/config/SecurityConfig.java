@@ -3,6 +3,7 @@ package com.example.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -13,178 +14,119 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import com.example.security.JwtAuthenticationFilter;
 
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(
-            JwtAuthenticationFilter jwtAuthenticationFilter) {
-
-        this.jwtAuthenticationFilter =
-                jwtAuthenticationFilter;
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
-
-    // =========================================================
-    // PASSWORD ENCODER
-    // =========================================================
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-
         return new BCryptPasswordEncoder();
     }
 
-    // =========================================================
-    // SECURITY FILTER CHAIN
-    // =========================================================
-
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
-
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-
-            // -------------------------------------------------
-            // CSRF
-            // -------------------------------------------------
-
             .csrf(csrf -> csrf.disable())
-
-            // -------------------------------------------------
-            // CORS
-            // -------------------------------------------------
-
             .cors(cors -> {})
-
-            // -------------------------------------------------
-            // STATELESS JWT
-            // -------------------------------------------------
-
-            .sessionManagement(session ->
-                session.sessionCreationPolicy(
-                    SessionCreationPolicy.STATELESS
-                )
-            )
-
-            // -------------------------------------------------
-            // AUTHORIZATION
-            // -------------------------------------------------
-
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                // CORS preflight
+                // Public authentication & password recovery
                 .requestMatchers(
-                    HttpMethod.OPTIONS,
-                    "/**"
-                ).permitAll()
-
-                // Public authentication & recommendations APIs
-                .requestMatchers(
-                    "/auth/**",
-                    "/api/auth/**",
+                    "/auth/register",
+                    "/auth/register-contributor",
+                    "/auth/login",
+                    "/auth/google",
+                    "/auth/google-config",
+                    "/api/auth/register",
+                    "/api/auth/register-contributor",
+                    "/api/auth/login",
+                    "/api/auth/google",
+                    "/api/auth/google-config",
                     "/users/register",
                     "/users/login",
                     "/users/forgot-password",
                     "/users/reset-password",
                     "/admin/login",
-                    "/recommendations/**",
-                    "/api/recommend/**"
+                    "/payments/config"
                 ).permitAll()
 
-                // Destination images
+                // Razorpay Webhook (authenticated by HMAC signature header)
+                .requestMatchers(HttpMethod.POST, "/payments/webhook").permitAll()
+
+                // Public recommendations, contact inquiries & uploaded media
+                .requestMatchers(HttpMethod.POST, "/contact", "/api/contact").permitAll()
                 .requestMatchers(
-                    "/uploads/destinations/**"
+                    "/recommendations/**",
+                    "/api/recommend/**",
+                    "/uploads/**"
                 ).permitAll()
 
-                // Public/User viewing of destinations + search
+                // Public read-only endpoints (service filters to APPROVED & active)
                 .requestMatchers(
                     HttpMethod.GET,
                     "/destinations",
                     "/destinations/page",
                     "/destinations/search",
-                    "/destinations/**"
+                    "/destinations/filters",
+                    "/destinations/suggestions",
+                    "/destinations/nearby",
+                    "/destinations/recently-viewed",
+                    "/destinations/*/similar",
+                    "/destinations/*",
+                    "/destinations/*/reviews",
+                    "/packages",
+                    "/packages/page",
+                    "/packages/destination/*",
+                    "/packages/*",
+                    "/reviews/recent"
                 ).permitAll()
+                .requestMatchers(HttpMethod.POST, "/destinations/*/view").permitAll()
 
-                // GET reviews for a destination — public
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/destinations/*/reviews"
-                ).permitAll()
+                // Reviews: Traveler only
+                .requestMatchers(HttpMethod.POST, "/destinations/*/review", "/reviews/**").hasRole("USER")
+                .requestMatchers(HttpMethod.DELETE, "/destinations/*/review", "/reviews/**").hasRole("USER")
+                .requestMatchers(HttpMethod.GET, "/reviews/my").hasRole("USER")
+                .requestMatchers(HttpMethod.POST, "/destinations/*/rate", "/destinations/rate/**").hasAnyRole("USER", "ADMIN")
 
-                // User & Admin destination rating (legacy)
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/destinations/*/rate",
-                    "/destinations/rate/**"
-                ).hasAnyRole("USER", "ADMIN")
+                // Contributor routes
+                .requestMatchers("/contributor/**").hasRole("CONTRIBUTOR")
 
-                // Submit / update review — USER only
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/destinations/*/review"
-                ).hasRole("USER")
-
-                // Delete own review — USER only
-                .requestMatchers(
-                    HttpMethod.DELETE,
-                    "/destinations/*/review"
-                ).hasRole("USER")
-
-                // Admin destination modifications
+                // Destination & package authoring/upload (Contributor owns theirs; Admin manages all)
                 .requestMatchers(
                     HttpMethod.POST,
                     "/destinations",
-                    "/destinations/upload-image"
-                ).hasRole("ADMIN")
+                    "/destinations/upload-image",
+                    "/destinations/upload-images",
+                    "/packages",
+                    "/packages/upload-image",
+                    "/packages/upload-images"
+                ).hasAnyRole("CONTRIBUTOR", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/destinations/**", "/packages/**").hasAnyRole("CONTRIBUTOR", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/destinations/**", "/packages/**").hasAnyRole("CONTRIBUTOR", "ADMIN")
 
-                .requestMatchers(
-                    HttpMethod.PUT,
-                    "/destinations/**"
-                ).hasRole("ADMIN")
+                // Admin routes
+                .requestMatchers("/admin/**", "/users/admin/**", "/bookings/admin/**").hasRole("ADMIN")
 
-                .requestMatchers(
-                    HttpMethod.DELETE,
-                    "/destinations/**"
-                ).hasRole("ADMIN")
+                // Traveler routes (Favorites / Wishlist, Bookings, Payments)
+                .requestMatchers("/favorites/**", "/api/favorites/**", "/wishlist/**").hasRole("USER")
+                .requestMatchers("/bookings/**", "/api/bookings/**").hasAnyRole("USER", "ADMIN")
+                .requestMatchers("/payments/create-order/**", "/payments/verify", "/payments/failure", "/payments/my-payments", "/payments/booking/**").hasRole("USER")
+                .requestMatchers("/payments/**").hasAnyRole("USER", "ADMIN")
 
-                // Admin APIs
-                .requestMatchers(
-                    "/admin/**",
-                    "/users/admin/**",
-                    "/bookings/admin/**"
-                ).hasRole("ADMIN")
+                // Notifications & Profile (all authenticated roles)
+                .requestMatchers("/notifications/**", "/auth/me", "/api/auth/me").authenticated()
+                .requestMatchers("/users/userProfile/**", "/users/updateUser/**", "/users/*/profile-image", "/users/*").hasAnyRole("USER", "CONTRIBUTOR", "ADMIN")
 
-                // User features (Favorites, Bookings)
-                .requestMatchers(
-                    "/favorites/**",
-                    "/api/favorites/**"
-                ).hasRole("USER")
-
-                .requestMatchers(
-                    "/bookings/**",
-                    "/api/bookings/**"
-                ).hasAnyRole("USER", "ADMIN")
-
-                // User profile APIs
-                .requestMatchers(
-                    "/users/userProfile/**",
-                    "/users/updateUser/**",
-                    "/users/*"
-                ).hasAnyRole("USER", "ADMIN")
-
-                // Everything else
-                .anyRequest()
-                .authenticated()
+                .anyRequest().authenticated()
             )
-
-            // -------------------------------------------------
-            // JWT FILTER
-            // -------------------------------------------------
-
-            .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class
-            );
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

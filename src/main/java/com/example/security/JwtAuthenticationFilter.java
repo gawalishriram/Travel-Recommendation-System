@@ -9,21 +9,28 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.example.repository.AdminRepository;
+import com.example.repository.UserRepository;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 @Component
-public class JwtAuthenticationFilter
-        extends OncePerRequestFilter {
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
+    private final AdminRepository adminRepository;
 
     public JwtAuthenticationFilter(
-            JwtService jwtService) {
-
+            JwtService jwtService,
+            UserRepository userRepository,
+            AdminRepository adminRepository) {
         this.jwtService = jwtService;
+        this.userRepository = userRepository;
+        this.adminRepository = adminRepository;
     }
 
     @Override
@@ -33,176 +40,56 @@ public class JwtAuthenticationFilter
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        // =====================================================
-        // GET AUTHORIZATION HEADER
-        // =====================================================
-
-        String authorization =
-                request.getHeader("Authorization");
-
-        // =====================================================
-        // NO AUTHORIZATION HEADER
-        // =====================================================
-
-        if (authorization == null
-                || !authorization.startsWith("Bearer ")) {
-
-            filterChain.doFilter(
-                    request,
-                    response
-            );
-
+        String authorization = request.getHeader("Authorization");
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            filterChain.doFilter(request, response);
             return;
         }
 
-        // =====================================================
-        // EXTRACT TOKEN
-        // =====================================================
-
-        String token =
-                authorization
-                        .substring(7)
-                        .trim();
-
-        // =====================================================
-        // EMPTY TOKEN
-        // =====================================================
-
-        if (token.isEmpty()) {
-
-            filterChain.doFilter(
-                    request,
-                    response
-            );
-
-            return;
-        }
-
-        // =====================================================
-        // INVALID / EXPIRED TOKEN
-        // =====================================================
-
-        if (!jwtService.isTokenValid(token)) {
-
+        String token = authorization.substring(7).trim();
+        if (token.isEmpty() || !jwtService.isTokenValid(token)) {
             SecurityContextHolder.clearContext();
-
-            filterChain.doFilter(
-                    request,
-                    response
-            );
-
+            filterChain.doFilter(request, response);
             return;
         }
-
-        // =====================================================
-        // EXTRACT JWT INFORMATION
-        // =====================================================
 
         try {
+            Integer userId = jwtService.extractUserId(token);
+            String role = jwtService.extractRole(token);
 
-            /*
-             * IMPORTANT:
-             *
-             * We now identify the authenticated user by
-             * userId instead of email.
-             */
-            Integer userId =
-                    jwtService.extractUserId(token);
+            if (userId != null && role != null && !role.isBlank()
+                    && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-            String role =
-                    jwtService.extractRole(token);
+                String authorityName = role.startsWith("ROLE_") ? role : "ROLE_" + role.toUpperCase();
 
-            // =================================================
-            // CHECK JWT DATA
-            // =================================================
+                boolean accountValid;
+                if ("ROLE_ADMIN".equals(authorityName)) {
+                    accountValid = adminRepository.existsById(userId)
+                            || userRepository.findById(userId)
+                                    .map(u -> u.isActive() && "ROLE_ADMIN".equals(u.getRole().name()))
+                                    .orElse(false);
+                } else {
+                    accountValid = userRepository.findById(userId)
+                            .map(u -> u.isActive() && u.getRole().name().equals(authorityName))
+                            .orElse(false);
+                }
 
-            if (userId != null
-                    && role != null
-                    && !role.isBlank()
-                    && SecurityContextHolder
-                            .getContext()
-                            .getAuthentication() == null) {
-
-                /*
-                 * Your JWT contains:
-                 *
-                 * userId
-                 * role
-                 *
-                 * Spring Security expects:
-                 *
-                 * ROLE_USER
-                 * ROLE_ADMIN
-                 */
-
-                String authorityName =
-                        role.startsWith("ROLE_")
-                                ? role
-                                : "ROLE_" + role;
-
-                SimpleGrantedAuthority authority =
-                        new SimpleGrantedAuthority(
-                                authorityName
-                        );
-
-                // =============================================
-                // CREATE AUTHENTICATION
-                // =============================================
-
-                /*
-                 * IMPORTANT:
-                 *
-                 * Authentication.getName()
-                 * will now return the USER ID.
-                 *
-                 * Example:
-                 *
-                 * authentication.getName()
-                 *         ↓
-                 * "5"
-                 *
-                 * instead of:
-                 *
-                 * "user@gmail.com"
-                 */
-
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                String.valueOf(userId),
-                                null,
-                                Collections.singletonList(
-                                        authority
-                                )
-                        );
-
-                // =============================================
-                // SET SECURITY CONTEXT
-                // =============================================
-
-                SecurityContextHolder
-                        .getContext()
-                        .setAuthentication(
-                                authentication
-                        );
+                if (accountValid) {
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                    String.valueOf(userId),
+                                    null,
+                                    Collections.singletonList(new SimpleGrantedAuthority(authorityName))
+                            );
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else {
+                    SecurityContextHolder.clearContext();
+                }
             }
-
         } catch (Exception ex) {
-
-            /*
-             * Never allow a broken JWT to remain
-             * inside SecurityContext.
-             */
-
             SecurityContextHolder.clearContext();
         }
 
-        // =====================================================
-        // CONTINUE FILTER CHAIN
-        // =====================================================
-
-        filterChain.doFilter(
-                request,
-                response
-        );
+        filterChain.doFilter(request, response);
     }
 }

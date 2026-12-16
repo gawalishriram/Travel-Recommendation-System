@@ -2,32 +2,20 @@ package com.example.dto;
 
 import java.sql.Timestamp;
 
-// =========================================================
-// ReviewDTO — Sent to frontend when listing reviews
-// for a destination's detail page.
-// =========================================================
-
 public class ReviewDTO {
 
     private Integer reviewId;
-
     private Integer userId;
-
     private String userName;
-
     private Integer destinationId;
-
+    private String destinationName;
+    private Integer packageId;
+    private String packageName;
+    private Integer bookingId;
     private Integer rating;
-
     private String comment;
-
     private Timestamp createdAt;
-
     private Timestamp updatedAt;
-
-    // =====================================================
-    // CONSTRUCTORS
-    // =====================================================
 
     public ReviewDTO() {
     }
@@ -41,7 +29,6 @@ public class ReviewDTO {
             String comment,
             Timestamp createdAt,
             Timestamp updatedAt) {
-
         this.reviewId = reviewId;
         this.userId = userId;
         this.userName = userName;
@@ -51,10 +38,6 @@ public class ReviewDTO {
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
-
-    // =====================================================
-    // GETTERS & SETTERS
-    // =====================================================
 
     public Integer getReviewId() {
         return reviewId;
@@ -86,6 +69,38 @@ public class ReviewDTO {
 
     public void setDestinationId(Integer destinationId) {
         this.destinationId = destinationId;
+    }
+
+    public String getDestinationName() {
+        return destinationName;
+    }
+
+    public void setDestinationName(String destinationName) {
+        this.destinationName = destinationName;
+    }
+
+    public Integer getPackageId() {
+        return packageId;
+    }
+
+    public void setPackageId(Integer packageId) {
+        this.packageId = packageId;
+    }
+
+    public String getPackageName() {
+        return packageName;
+    }
+
+    public void setPackageName(String packageName) {
+        this.packageName = packageName;
+    }
+
+    public Integer getBookingId() {
+        return bookingId;
+    }
+
+    public void setBookingId(Integer bookingId) {
+        this.bookingId = bookingId;
     }
 
     public Integer getRating() {

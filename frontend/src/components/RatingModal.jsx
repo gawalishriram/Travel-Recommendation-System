@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiRequest } from '../api/client';
+import { destinationService } from '../services/destinationService';
 import { useAuth } from '../context/AuthContext';
 
 const RATING_DESCRIPTIONS = {
@@ -47,11 +47,11 @@ export default function RatingModal({
     setSubmitting(true);
     setError('');
     try {
-      const data = await apiRequest(`/destinations/${destination.destinationId}/rate`, {
-        method: 'POST',
-        token: user.token,
-        body: { rating: selectedRating },
-      });
+      const data = await destinationService.rate(
+        destination.destinationId,
+        selectedRating,
+        user.token
+      );
       const updatedRating =
         data?.rating ?? data?.destination?.rating ?? selectedRating;
       if (onRated) {

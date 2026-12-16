@@ -1,9 +1,40 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRequest } from '../api/client';
+import { formatCurrency } from '../services/api';
+import { adminService } from '../services/adminService';
 import { useAuth } from '../context/AuthContext';
 import AdminLayout from '../components/AdminLayout';
 import AlertBanner from '../components/AlertBanner';
+
+function SimpleBarChart({ title, items, labelKey, valueKey, color = '#2563eb', formatVal = (v) => v }) {
+  const max = Math.max(1, ...(items || []).map((i) => Number(i[valueKey] || 0)));
+  return (
+    <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
+      <h6 className="fw-bold mb-3">{title}</h6>
+      {!items || items.length === 0 ? (
+        <p className="text-muted small mb-0">No recorded data yet.</p>
+      ) : (
+        <div className="d-flex flex-column gap-3">
+          {items.map((item, idx) => {
+            const val = Number(item[valueKey] || 0);
+            const pct = Math.max(4, Math.round((val / max) * 100));
+            return (
+              <div key={idx}>
+                <div className="d-flex justify-content-between small mb-1">
+                  <span className="fw-semibold text-dark">{item[labelKey]}</span>
+                  <span className="fw-bold">{formatVal(val)}</span>
+                </div>
+                <div className="progress" style={{ height: 10 }}>
+                  <div className="progress-bar rounded-pill" style={{ width: `${pct}%`, background: color }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AdminDashboardPage() {
   const { admin, logoutAdmin } = useAuth();
@@ -13,274 +44,156 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     let active = true;
-    async function loadSummary() {
-      setLoading(true);
-      try {
-        const data = await apiRequest('/admin/dashboard/summary', {
-          token: admin?.token,
-        });
+    setLoading(true);
+    adminService
+      .getDashboardSummary(admin?.token)
+      .then((data) => {
         if (active) setSummary(data);
-      } catch (err) {
+      })
+      .catch((err) => {
         if (err.status === 401 || err.status === 403) {
           logoutAdmin();
           return;
         }
-        if (active) {
-          setAlert({ type: 'danger', text: err.message || 'Failed to connect to server backend.' });
-        }
-      } finally {
+        if (active) setAlert({ type: 'danger', text: err.message || 'Unable to load dashboard analytics.' });
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    }
-    loadSummary();
+      });
     return () => {
       active = false;
     };
   }, [admin?.token, logoutAdmin]);
 
-  const loggedInUsers = Array.isArray(summary?.loggedInUsers) ? summary.loggedInUsers : [];
+  const metrics = [
+    { label: 'Total Travelers', value: summary?.totalTravelers ?? 0, icon: 'fa-users', color: 'primary' },
+    { label: 'Total Contributors', value: summary?.totalContributors ?? 0, icon: 'fa-user-tie', color: 'info' },
+    { label: 'Total Destinations', value: summary?.totalDestinations ?? 0, icon: 'fa-location-dot', color: 'dark' },
+    { label: 'Approved Destinations', value: summary?.totalApprovedDestinations ?? 0, icon: 'fa-circle-check', color: 'success' },
+    { label: 'Total Packages', value: summary?.totalPackages ?? 0, icon: 'fa-suitcase', color: 'primary' },
+    { label: 'Pending Approvals', value: summary?.pendingApprovals ?? 0, icon: 'fa-hourglass-half', color: 'warning' },
+    { label: 'Total Bookings', value: summary?.totalBookings ?? 0, icon: 'fa-ticket', color: 'info' },
+    { label: 'Successful Payments', value: summary?.successfulPayments ?? 0, icon: 'fa-check-double', color: 'success' },
+    { label: 'Failed Payments', value: summary?.failedPayments ?? 0, icon: 'fa-triangle-exclamation', color: 'danger' },
+    { label: 'Total Revenue', value: `₹${formatCurrency(summary?.totalRevenue ?? 0)}`, icon: 'fa-indian-rupee-sign', color: 'success' },
+  ];
 
   return (
-    <AdminLayout
-      title="Admin Control Center"
-      subtitle="TravelAI Management & Analytics"
-    >
-      <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <AdminLayout title="Admin Analytics Overview" subtitle="Real-time database statistics, revenue & approvals">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
-          <h2 className="fw-bold mb-1">Admin Dashboard Overview</h2>
-          <p className="text-muted mb-0">
-            Real-time platform analytics, user demographics, and quick management launchers.
-          </p>
+          <h3 className="fw-bold mb-1">Platform Overview</h3>
+          <p className="text-muted small mb-0">Live metrics calculated directly from MySQL records.</p>
         </div>
-        <Link to="/admin/destinations/add" className="btn btn-primary rounded-pill px-4">
-          <i className="fa-solid fa-plus me-2" /> Add Destination
-        </Link>
+        <div className="d-flex gap-2">
+          <Link to="/admin/approvals/destinations" className="btn btn-warning btn-sm rounded-pill px-3 fw-semibold">
+            Review Approvals ({summary?.pendingApprovals ?? 0})
+          </Link>
+          <Link to="/admin/destinations/add" className="btn btn-primary btn-sm rounded-pill px-3">
+            + Add Destination
+          </Link>
+        </div>
       </div>
 
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-4" />
 
-      {/* STAT CARDS */}
-      <div className="row g-4 mb-4">
-        <div className="col-lg-3 col-md-6">
-          <div className="stat-card-modern stat-card-users">
-            <div>
-              <div className="text-muted small fw-semibold mb-1">Total Users</div>
-              <div className="fs-2 fw-bold text-dark">{summary?.totalUsers ?? 0}</div>
-              <span className="badge bg-success-subtle text-success rounded-pill mt-1">
-                <i className="fa-solid fa-arrow-trend-up me-1" /> Registered
-              </span>
-            </div>
-            <div className="stat-icon-wrapper bg-primary-subtle text-primary">
-              <i className="fa-solid fa-users" />
-            </div>
-          </div>
+      {loading ? (
+        <div className="bg-white rounded-4 border p-5 text-center">
+          <div className="spinner-border text-primary" />
         </div>
-
-        <div className="col-lg-3 col-md-6">
-          <div className="stat-card-modern stat-card-destinations">
-            <div>
-              <div className="text-muted small fw-semibold mb-1">Destinations</div>
-              <div className="fs-2 fw-bold text-dark">{summary?.totalDestinations ?? 0}</div>
-              <span className="badge bg-success-subtle text-success rounded-pill mt-1">
-                <i className="fa-solid fa-map-pin me-1" /> Active Spots
-              </span>
-            </div>
-            <div className="stat-icon-wrapper bg-success-subtle text-success">
-              <i className="fa-solid fa-location-dot" />
-            </div>
-          </div>
-        </div>
-
-        <div className="col-lg-3 col-md-6">
-          <div className="stat-card-modern stat-card-bookings">
-            <div>
-              <div className="text-muted small fw-semibold mb-1">Total Bookings</div>
-              <div className="fs-2 fw-bold text-dark">{summary?.totalBookings ?? 0}</div>
-              <span className="badge bg-primary-subtle text-primary rounded-pill mt-1">
-                <i className="fa-solid fa-ticket me-1" /> Reservations
-              </span>
-            </div>
-            <div className="stat-icon-wrapper bg-info-subtle text-info">
-              <i className="fa-solid fa-suitcase-rolling" />
-            </div>
-          </div>
-        </div>
-
-        <div className="col-lg-3 col-md-6">
-          <div className="stat-card-modern stat-card-health">
-            <div>
-              <div className="text-muted small fw-semibold mb-1">Active Logins</div>
-              <div className="fs-2 fw-bold text-dark">{loggedInUsers.length}</div>
-              <span className="badge bg-warning-subtle text-warning-emphasis rounded-pill mt-1">
-                <i className="fa-solid fa-bolt me-1" /> Tracked
-              </span>
-            </div>
-            <div className="stat-icon-wrapper bg-warning-subtle text-warning">
-              <i className="fa-solid fa-shield-halved" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* GENDER DEMOGRAPHICS */}
-      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
-        <h5 className="fw-bold mb-3">
-          <i className="fa-solid fa-chart-pie text-primary me-2" />
-          User Gender Demographics
-        </h5>
-        <div className="row g-3">
-          <div className="col-md-4">
-            <div className="p-3 rounded-4 border bg-primary bg-opacity-10 d-flex align-items-center gap-3">
-              <div className="bg-primary text-white rounded-3 p-3">
-                <i className="fa-solid fa-mars fs-5" />
+      ) : (
+        <>
+          <div className="row g-3 mb-4">
+            {metrics.map((m) => (
+              <div key={m.label} className="col-6 col-md-4 col-lg-2">
+                <div className="bg-white rounded-4 border p-3 shadow-sm h-100">
+                  <div className={`text-${m.color} mb-2`}>
+                    <i className={`fa-solid ${m.icon} fs-5`} />
+                  </div>
+                  <div className="fs-4 fw-bold text-dark">{m.value}</div>
+                  <small className="text-muted">{m.label}</small>
+                </div>
               </div>
-              <div>
-                <div className="small text-muted fw-semibold">Male Users</div>
-                <h4 className="fw-bold mb-0">{summary?.maleCount ?? 0}</h4>
-              </div>
+            ))}
+          </div>
+
+          {/* 4 ANALYTICS CHARTS */}
+          <div className="row g-4 mb-4">
+            <div className="col-lg-6">
+              <SimpleBarChart
+                title="Monthly Bookings"
+                items={summary?.monthlyBookings || []}
+                labelKey="month"
+                valueKey="count"
+                color="#2563eb"
+              />
+            </div>
+            <div className="col-lg-6">
+              <SimpleBarChart
+                title="Monthly Revenue (₹)"
+                items={summary?.monthlyRevenue || []}
+                labelKey="month"
+                valueKey="revenue"
+                color="#10b981"
+                formatVal={(v) => `₹${formatCurrency(v)}`}
+              />
+            </div>
+            <div className="col-lg-6">
+              <SimpleBarChart
+                title="Popular Destinations (Confirmed / Completed Bookings)"
+                items={summary?.popularDestinations || []}
+                labelKey="name"
+                valueKey="bookingsCount"
+                color="#8b5cf6"
+              />
+            </div>
+            <div className="col-lg-6">
+              <SimpleBarChart
+                title="Booking Status Distribution"
+                items={summary?.bookingStatusDistribution || []}
+                labelKey="status"
+                valueKey="count"
+                color="#f59e0b"
+              />
             </div>
           </div>
 
-          <div className="col-md-4">
-            <div className="p-3 rounded-4 border bg-danger bg-opacity-10 d-flex align-items-center gap-3">
-              <div className="bg-danger text-white rounded-3 p-3">
-                <i className="fa-solid fa-venus fs-5" />
-              </div>
-              <div>
-                <div className="small text-muted fw-semibold">Female Users</div>
-                <h4 className="fw-bold mb-0">{summary?.femaleCount ?? 0}</h4>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-md-4">
-            <div className="p-3 rounded-4 border bg-info bg-opacity-10 d-flex align-items-center gap-3">
-              <div className="bg-info text-white rounded-3 p-3">
-                <i className="fa-solid fa-genderless fs-5" />
-              </div>
-              <div>
-                <div className="small text-muted fw-semibold">Other</div>
-                <h4 className="fw-bold mb-0">{summary?.otherGenderCount ?? 0}</h4>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* QUICK LAUNCHERS */}
-      <div className="row g-4 mb-4">
-        <div className="col-md-4">
-          <Link to="/admin/destinations" className="card border-0 shadow-sm rounded-4 p-4 text-decoration-none text-dark h-100">
-            <div className="d-flex justify-content-between align-items-center">
-              <div>
-                <h5 className="fw-bold mb-1">Manage Destinations</h5>
-                <small className="text-muted">Add, edit, or delete travel places</small>
-              </div>
-              <div className="bg-primary-subtle text-primary p-3 rounded-3">
-                <i className="fa-solid fa-map-location-dot fs-4" />
-              </div>
-            </div>
-          </Link>
-        </div>
-
-        <div className="col-md-4">
-          <Link to="/admin/users" className="card border-0 shadow-sm rounded-4 p-4 text-decoration-none text-dark h-100">
-            <div className="d-flex justify-content-between align-items-center">
-              <div>
-                <h5 className="fw-bold mb-1">Manage Users</h5>
-                <small className="text-muted">Inspect and moderate user accounts</small>
-              </div>
-              <div className="bg-warning-subtle text-warning p-3 rounded-3">
-                <i className="fa-solid fa-users fs-4" />
-              </div>
-            </div>
-          </Link>
-        </div>
-
-        <div className="col-md-4">
-          <Link to="/admin/bookings" className="card border-0 shadow-sm rounded-4 p-4 text-decoration-none text-dark h-100">
-            <div className="d-flex justify-content-between align-items-center">
-              <div>
-                <h5 className="fw-bold mb-1">Manage Bookings</h5>
-                <small className="text-muted">Review reservations & revenue</small>
-              </div>
-              <div className="bg-success-subtle text-success p-3 rounded-3">
-                <i className="fa-solid fa-ticket fs-4" />
-              </div>
-            </div>
-          </Link>
-        </div>
-      </div>
-
-      {/* RECENT LOGGED-IN USERS */}
-      <div className="card border-0 shadow-sm rounded-4 p-4">
-        <h5 className="fw-bold mb-3">
-          <i className="fa-solid fa-clock-rotate-left text-primary me-2" />
-          Recent Logged-In Users
-        </h5>
-
-        {loading ? (
-          <div className="text-center py-4">
-            <div className="spinner-border text-primary" />
-            <p className="mt-2 text-muted small">Loading activity...</p>
-          </div>
-        ) : loggedInUsers.length === 0 ? (
-          <p className="text-muted mb-0">No recent user logins recorded yet.</p>
-        ) : (
-          <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th>ID</th>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Gender</th>
-                  <th>Mobile</th>
-                  <th>Address</th>
-                  <th>Joined</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loggedInUsers.map((u) => {
-                  const gender = u.gender || '—';
-                  const gLower = gender.toLowerCase();
-                  const badgeColor =
-                    gLower === 'male' ? 'primary' : gLower === 'female' ? 'danger' : 'secondary';
-                  const dateStr = u.createdAt
-                    ? new Date(u.createdAt).toLocaleDateString('en-IN', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })
-                    : '—';
-
-                  return (
-                    <tr key={u.userId}>
-                      <td>
-                        <span className="badge bg-light text-dark border">#{u.userId}</span>
-                      </td>
-                      <td>
-                        <strong className="text-dark">{u.name}</strong>
-                      </td>
-                      <td className="text-muted">{u.email}</td>
-                      <td>
-                        <span className={`badge bg-${badgeColor}`}>{gender}</span>
-                      </td>
-                      <td>{u.mobile || '—'}</td>
-                      <td>
-                        <small className="text-muted">{u.address || '—'}</small>
-                      </td>
-                      <td>
-                        <small className="text-secondary">{dateStr}</small>
-                      </td>
+          {/* RECENT LOGGED-IN USERS */}
+          <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <h5 className="fw-bold mb-3">Recent Active Accounts</h5>
+            {(summary?.loggedInUsers || []).length === 0 ? (
+              <p className="text-muted mb-0">No login activity recorded yet.</p>
+            ) : (
+              <div className="table-responsive">
+                <table className="table align-middle mb-0">
+                  <thead className="table-light">
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Status</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {summary.loggedInUsers.map((u) => (
+                      <tr key={u.userId}>
+                        <td className="fw-semibold">{u.name}</td>
+                        <td>{u.email}</td>
+                        <td><span className="badge bg-light text-dark border">{u.role}</span></td>
+                        <td>
+                          <span className={`badge ${u.active !== false ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
+                            {u.active !== false ? 'Active' : 'Deactivated'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </AdminLayout>
   );
 }

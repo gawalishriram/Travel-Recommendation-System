@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRequest } from '../api/client';
+import { authService } from '../services/authService';
 import AlertBanner from '../components/AlertBanner';
 import '../styles/auth.css';
 
@@ -37,10 +37,7 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
-      await apiRequest('/users/forgot-password', {
-        method: 'POST',
-        body: { email: cleanEmail },
-      });
+      await authService.forgotPassword(cleanEmail);
       setEmail(cleanEmail);
       setStep(2);
       setResendSeconds(60);
@@ -63,10 +60,7 @@ export default function ForgotPasswordPage() {
     setAlert(null);
     setLoading(true);
     try {
-      await apiRequest('/users/forgot-password', {
-        method: 'POST',
-        body: { email },
-      });
+      await authService.forgotPassword(email);
       setResendSeconds(60);
       setAlert({
         type: 'success',
@@ -105,9 +99,10 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
-      const data = await apiRequest('/users/reset-password', {
-        method: 'POST',
-        body: { email, token: cleanToken, newPassword },
+      const data = await authService.resetPassword({
+        email,
+        token: cleanToken,
+        newPassword,
       });
       setSuccessMessage(
         data?.message ||

@@ -13,19 +13,22 @@ import com.example.model.Review;
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, Integer> {
 
-    // All reviews for a destination (latest first)
-    List<Review> findByDestination_DestinationIdOrderByCreatedAtDesc(
-            Integer destinationId);
+    List<Review> findByDestination_DestinationIdOrderByCreatedAtDesc(Integer destinationId);
 
-    // Check if a specific user already reviewed a destination (for upsert)
-    Optional<Review> findByUser_UserIdAndDestination_DestinationId(
-            Integer userId,
-            Integer destinationId);
+    List<Review> findByUser_UserIdOrderByCreatedAtDesc(Integer userId);
 
-    // Compute the average rating for a destination (returns null if no reviews)
+    List<Review> findAllByOrderByCreatedAtDesc();
+
+    List<Review> findTop10ByOrderByCreatedAtDesc();
+
+    Optional<Review> findByUser_UserIdAndDestination_DestinationId(Integer userId, Integer destinationId);
+
+    Optional<Review> findByBooking_BookingId(Integer bookingId);
+
+    boolean existsByBooking_BookingId(Integer bookingId);
+
     @Query("SELECT AVG(r.rating) FROM Review r WHERE r.destination.destinationId = :destinationId")
     Double findAverageRatingByDestinationId(@Param("destinationId") Integer destinationId);
 
-    // Count how many reviews a destination has
     long countByDestination_DestinationId(Integer destinationId);
 }

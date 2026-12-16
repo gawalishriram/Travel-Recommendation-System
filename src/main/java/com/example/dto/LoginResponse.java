@@ -6,6 +6,9 @@ public class LoginResponse {
     private Integer userId;
     private String name;
     private String email;
+    private String role;
+    private String profileImageUrl;
+    private String authProvider;
     private String token;
     private String message;
 
@@ -19,11 +22,22 @@ public class LoginResponse {
             String email,
             String token,
             String message) {
+        this(success, userId, name, email, "ROLE_USER", token, message);
+    }
 
+    public LoginResponse(
+            boolean success,
+            Integer userId,
+            String name,
+            String email,
+            String role,
+            String token,
+            String message) {
         this.success = success;
         this.userId = userId;
         this.name = name;
         this.email = email;
+        this.role = role;
         this.token = token;
         this.message = message;
     }
@@ -60,6 +74,14 @@ public class LoginResponse {
         this.email = email;
     }
 
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
+    }
+
     public String getToken() {
         return token;
     }
@@ -74,5 +96,21 @@ public class LoginResponse {
 
     public void setMessage(String message) {
         this.message = message;
+    }
+
+    public String getProfileImageUrl() {
+        return profileImageUrl;
+    }
+
+    public void setProfileImageUrl(String profileImageUrl) {
+        this.profileImageUrl = profileImageUrl;
+    }
+
+    public String getAuthProvider() {
+        return authProvider;
+    }
+
+    public void setAuthProvider(String authProvider) {
+        this.authProvider = authProvider;
     }
 }

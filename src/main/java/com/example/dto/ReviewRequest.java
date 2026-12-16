@@ -5,12 +5,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-// =========================================================
-// ReviewRequest — Body sent by USER when submitting a review
-// POST /destinations/{id}/review
-// =========================================================
-
 public class ReviewRequest {
+
+    private Integer bookingId;
 
     @NotNull(message = "Rating is required")
     @Min(value = 1, message = "Rating must be at least 1")
@@ -26,6 +23,14 @@ public class ReviewRequest {
     public ReviewRequest(Integer rating, String comment) {
         this.rating = rating;
         this.comment = comment;
+    }
+
+    public Integer getBookingId() {
+        return bookingId;
+    }
+
+    public void setBookingId(Integer bookingId) {
+        this.bookingId = bookingId;
     }
 
     public Integer getRating() {

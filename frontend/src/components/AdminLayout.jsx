@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import NotificationBell from './NotificationBell';
 
 export default function AdminLayout({
   title = 'Admin Control Center',
-  subtitle = 'TravelAI Management & Analytics',
+  subtitle = 'TravelAI Platform Operations & Approvals',
   children,
 }) {
   const { admin, logoutAdmin } = useAuth();
@@ -24,7 +25,7 @@ export default function AdminLayout({
         <div className="logo justify-content-between">
           <div className="d-flex align-items-center gap-2">
             <div className="logo-icon-box">
-              <i className="fa-solid fa-plane-departure" />
+              <i className="fa-solid fa-shield-halved" />
             </div>
             <h2>TravelAI</h2>
           </div>
@@ -40,43 +41,67 @@ export default function AdminLayout({
 
         <NavLink to="/admin/dashboard" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-chart-line" />
-          <span>Dashboard</span>
+          <span>Overview</span>
         </NavLink>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">
-            <i className="fa-solid fa-location-dot" />
-            <span>Destinations</span>
-          </div>
-
-          <NavLink
-            to="/admin/destinations/add"
-            className="sidebar-submenu"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <i className="fa-solid fa-plus" />
-            <span>Add Destination</span>
-          </NavLink>
-
-          <NavLink
-            to="/admin/destinations"
-            end
-            className="sidebar-submenu"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <i className="fa-solid fa-list" />
-            <span>View Destinations</span>
-          </NavLink>
-        </div>
 
         <NavLink to="/admin/users" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-users" />
-          <span>Users</span>
+          <span>Manage Travelers</span>
+        </NavLink>
+
+        <NavLink to="/admin/contributors" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-user-tie" />
+          <span>Manage Contributors</span>
+        </NavLink>
+
+        <NavLink to="/admin/destinations" end onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-location-dot" />
+          <span>Manage Destinations</span>
+        </NavLink>
+
+        <NavLink to="/admin/approvals/destinations" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-clipboard-check" />
+          <span>Destination Approvals</span>
+        </NavLink>
+
+        <NavLink to="/admin/packages" end onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-suitcase" />
+          <span>Manage Packages</span>
+        </NavLink>
+
+        <NavLink to="/admin/approvals/packages" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-list-check" />
+          <span>Package Approvals</span>
         </NavLink>
 
         <NavLink to="/admin/bookings" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-ticket" />
-          <span>Bookings</span>
+          <span>Manage Bookings</span>
+        </NavLink>
+
+        <NavLink to="/admin/payments" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-credit-card" />
+          <span>Payment Transactions</span>
+        </NavLink>
+
+        <NavLink to="/admin/refunds" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-rotate-left" />
+          <span>Refund Management</span>
+        </NavLink>
+
+        <NavLink to="/admin/reviews" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-star" />
+          <span>Reviews</span>
+        </NavLink>
+
+        <NavLink to="/admin/inquiries" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-envelope-open-text" />
+          <span>Support Inquiries</span>
+        </NavLink>
+
+        <NavLink to="/admin/profile" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-user-shield" />
+          <span>Profile</span>
         </NavLink>
 
         <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
@@ -107,30 +132,8 @@ export default function AdminLayout({
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-3">
-            <div
-              className="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill"
-              style={{
-                background: 'rgba(0,98,255,0.06)',
-                border: '1px solid rgba(0,98,255,0.15)',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                color: '#0062ff',
-              }}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: '#10b981',
-                  display: 'inline-block',
-                  boxShadow: '0 0 6px #10b981',
-                }}
-              />
-              <span>Live Server Active</span>
-            </div>
-
+          <div className="d-flex align-items-center gap-2">
+            <NotificationBell token={admin?.token} />
             <div
               style={{
                 background: '#ffffff',
@@ -140,29 +143,28 @@ export default function AdminLayout({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
               }}
             >
               <div
                 style={{
-                  width: 32,
-                  height: 32,
+                  width: 30,
+                  height: 30,
                   borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
+                  background: '#0f172a',
                   color: '#fff',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '0.85rem',
+                  fontSize: '0.8rem',
                 }}
               >
                 <i className="fa-solid fa-user-shield" />
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#0f172a', lineHeight: 1.2 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.84rem', color: '#0f172a', lineHeight: 1.2 }}>
                   {adminName}
                 </div>
-                <small className="text-muted d-none d-sm-block" style={{ fontSize: '0.72rem' }}>
+                <small className="text-muted d-none d-sm-block" style={{ fontSize: '0.7rem' }}>
                   Administrator
                 </small>
               </div>
@@ -173,11 +175,7 @@ export default function AdminLayout({
         <main className="dashboard-page">{children}</main>
 
         <footer className="admin-footer">
-          <h6 className="fw-bold text-dark mb-1">
-            <i className="fa-solid fa-plane-departure text-primary me-2" />
-            TravelAI Admin Console
-          </h6>
-          <p className="small mb-0">© 2026 TravelAI Management System. All Rights Reserved.</p>
+          <p className="small mb-0">© 2026 TravelAI Admin Console</p>
         </footer>
       </div>
     </div>

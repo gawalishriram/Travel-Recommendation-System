@@ -1,764 +1,618 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../services/api';
+import { destinationService } from '../services/destinationService';
+import { packageService } from '../services/packageService';
+import { recommendationService } from '../services/recommendationService';
+import { reviewService } from '../services/reviewService';
+import { wishlistService } from '../services/wishlistService';
 import { useAuth } from '../context/AuthContext';
-import '../styles/index.css';
+import { useToast } from '../context/ToastContext';
+import MobileBottomNav from '../components/MobileBottomNav';
+import PublicFooter from '../components/PublicFooter';
+import PublicNavbar from '../components/PublicNavbar';
+import { SkeletonGrid } from '../components/SkeletonCard';
+import TravelerAdaptiveShell from '../components/TravelerAdaptiveShell';
 
-const POPULAR_DESTINATIONS = [
-  {
-    name: 'Goa',
-    rating: '4.8',
-    price: '18,000',
-    desc: 'Beautiful beaches, nightlife and water adventures.',
-    img: 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Manali',
-    rating: '4.9',
-    price: '25,000',
-    desc: 'Snow mountains, adventure and beautiful valleys.',
-    img: 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Kerala',
-    rating: '4.7',
-    price: '22,000',
-    desc: 'Backwaters, nature and peaceful experiences.',
-    img: 'https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Kashmir',
-    rating: null,
-    price: '35,000',
-    desc: 'Paradise on Earth with beautiful valleys.',
-    img: 'https://images.unsplash.com/photo-1605649487212-47bdab064df7?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Leh Ladakh',
-    rating: null,
-    price: '40,000',
-    desc: 'Adventure roads and mountain landscapes.',
-    img: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'Rajasthan',
-    rating: null,
-    price: '20,000',
-    desc: 'Royal culture, forts and heritage places.',
-    img: 'https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=800&q=80',
-  },
+const QUICK_CATEGORIES = [
+  { label: 'Mountains', icon: 'fa-mountain-sun' },
+  { label: 'Beaches', icon: 'fa-umbrella-beach' },
+  { label: 'Adventure', icon: 'fa-person-hiking' },
+  { label: 'Historical Places', icon: 'fa-landmark' },
+  { label: 'Nature', icon: 'fa-tree' },
+  { label: 'Weekend Getaways', icon: 'fa-compass' },
 ];
 
-const FAQS = [
-  {
-    q: 'How does Travel Recommendation work?',
-    a: 'Our system recommends destinations based on your budget, preferred season, location and interests.',
-  },
-  {
-    q: 'Can I customize my travel package?',
-    a: 'Yes, users can select destinations, duration, budget and activities according to their needs.',
-  },
-  {
-    q: 'Is online booking secure?',
-    a: 'Yes, all booking information is securely managed through our platform.',
-  },
-  {
-    q: 'Can I cancel my booking?',
-    a: 'Cancellation depends on the selected package and booking policy.',
-  },
-];
+function DestinationCard({ item, isFav, onToggleWishlist, showWishlistBtn = false }) {
+  return (
+    <div className="travel-card h-100 d-flex flex-column fade-in-up">
+      <div className="position-relative">
+        <img
+          src={getImageUrl(item.imageUrl)}
+          alt={item.name}
+          className="travel-card-img"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;
+          }}
+        />
+        {item.category && (
+          <span className="badge bg-white text-dark position-absolute top-0 start-0 m-3 rounded-pill px-3 py-2 shadow-sm">
+            {item.category}
+          </span>
+        )}
+        <div className="position-absolute top-0 end-0 m-3 d-flex align-items-center gap-2">
+          {item.rating > 0 && (
+            <span className="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-2">
+              <i className="fa-solid fa-star text-warning me-1" />
+              {Number(item.rating).toFixed(1)}
+            </span>
+          )}
+          {showWishlistBtn && (
+            <button
+              type="button"
+              className="btn btn-light btn-sm rounded-circle shadow-sm"
+              onClick={() => onToggleWishlist(item.destinationId)}
+              aria-label="Toggle wishlist"
+            >
+              <i className={`fa-${isFav ? 'solid text-danger' : 'regular'} fa-heart`} />
+            </button>
+          )}
+        </div>
+      </div>
 
-export default function HomePage() {
-  const { user, isUserAuthenticated, isAdminAuthenticated, logoutAll } = useAuth();
+      <div className="p-3 d-flex flex-column flex-grow-1">
+        <h5 className="fw-bold mb-1 text-dark">{item.name}</h5>
+        {(item.location || item.city || item.state || item.country) && (
+          <div className="small text-muted mb-2">
+            <i className="fa-solid fa-location-dot text-primary me-1" />
+            {item.location || [item.city, item.state, item.country].filter(Boolean).join(', ')}
+          </div>
+        )}
+        <p className="text-muted small flex-grow-1 mb-3">
+          {item.description?.length > 105 ? `${item.description.slice(0, 105)}...` : item.description}
+        </p>
+
+        {item.matchExplanation && (
+          <div className="small text-primary bg-primary-subtle rounded-3 px-2 py-1 mb-2">
+            <i className="fa-solid fa-sparkles me-1" />
+            {item.matchExplanation}
+          </div>
+        )}
+
+        <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+          <div>
+            <small className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
+              Est. budget
+            </small>
+            <span className="fw-bold text-dark fs-6">₹{formatCurrency(item.budget)}</span>
+          </div>
+          <Link to={`/destinations/${item.destinationId}`} className="btn btn-primary btn-sm rounded-pill px-3">
+            View Details
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function HomePage({ publicHome = false }) {
+  const { user, isUserAuthenticated } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [scrolled, setScrolled] = useState(false);
-  const [showTopBtn, setShowTopBtn] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [authModalTarget, setAuthModalTarget] = useState(null);
-  const [openFaqIdx, setOpenFaqIdx] = useState(0);
+  const [destinations, setDestinations] = useState([]);
+  const [sections, setSections] = useState(null);
+  const [packages, setPackages] = useState([]);
+  const [recentlyViewed, setRecentlyViewed] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [favoriteIds, setFavoriteIds] = useState(new Set());
+  const [loading, setLoading] = useState(true);
 
-  const [searchDestination, setSearchDestination] = useState('');
-  const [searchBudget, setSearchBudget] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchSeason, setSearchSeason] = useState('');
-  const [newsletterEmail, setNewsletterEmail] = useState('');
-  const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
-
-  const isAuthenticated = isUserAuthenticated || isAdminAuthenticated;
+  const [searchBudget, setSearchBudget] = useState('');
 
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 50);
-      setShowTopBtn(window.scrollY > 300);
+    let active = true;
+    async function loadHomeData() {
+      setLoading(true);
+      const token = isUserAuthenticated ? user?.token : null;
+
+      const [destRes, secRes, pkgRes, revRes, recentRes, favRes] = await Promise.allSettled([
+        destinationService.getAll(),
+        recommendationService.getSections(token),
+        packageService.getAll(),
+        reviewService.getRecentPublic(),
+        token ? destinationService.getRecentlyViewed(token) : Promise.resolve([]),
+        token ? wishlistService.getWishlist(token) : Promise.resolve([]),
+      ]);
+
+      if (!active) return;
+
+      const destList = destRes.status === 'fulfilled' && Array.isArray(destRes.value) ? destRes.value : [];
+      setDestinations(destList);
+      setSections(secRes.status === 'fulfilled' && secRes.value ? secRes.value : null);
+      setPackages(pkgRes.status === 'fulfilled' && Array.isArray(pkgRes.value) ? pkgRes.value : []);
+      setReviews(revRes.status === 'fulfilled' && Array.isArray(revRes.value) ? revRes.value : []);
+      setRecentlyViewed(recentRes.status === 'fulfilled' && Array.isArray(recentRes.value) ? recentRes.value : []);
+      if (favRes.status === 'fulfilled' && Array.isArray(favRes.value)) {
+        setFavoriteIds(new Set(favRes.value.map((f) => f.destinationId)));
+      }
+      setLoading(false);
+    }
+
+    loadHomeData();
+    return () => {
+      active = false;
     };
-    window.addEventListener('scroll', onScroll);
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [isUserAuthenticated, user?.token]);
 
-  const handleProtectedNav = (targetPath) => {
-    if (!isAuthenticated) {
-      setAuthModalTarget(targetPath);
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSuggestions([]);
       return;
     }
-    navigate(targetPath);
+    const timer = setTimeout(() => {
+      destinationService
+        .getSuggestions(trimmed)
+        .then((res) => setSuggestions(Array.isArray(res) ? res : []))
+        .catch(() => setSuggestions([]));
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const popularDestinations = useMemo(() => destinations.slice(0, 3), [destinations]);
+
+  const trendingDestinations = useMemo(
+    () =>
+      (sections?.trending?.length > 0
+        ? sections.trending
+        : [...destinations].sort((a, b) => (b.popularityScore || 0) - (a.popularityScore || 0) || (b.rating || 0) - (a.rating || 0))
+      ).slice(0, 3),
+    [sections, destinations]
+  );
+
+  const recommendedDestinations = useMemo(
+    () =>
+      (sections?.recommendedForYou?.length > 0
+        ? sections.recommendedForYou
+        : [...destinations].sort((a, b) => (b.rating || 0) - (a.rating || 0))
+      ).slice(0, 3),
+    [sections, destinations]
+  );
+
+  const budgetDestinations = useMemo(
+    () =>
+      (sections?.budgetFriendly?.length > 0
+        ? sections.budgetFriendly
+        : [...destinations].filter((d) => d.budget != null).sort((a, b) => Number(a.budget) - Number(b.budget))
+      ).slice(0, 3),
+    [sections, destinations]
+  );
+
+  const handleToggleWishlist = async (destId) => {
+    if (!isUserAuthenticated) {
+      showToast('Sign in as a traveler to save destinations to your wishlist.', 'warning');
+      return;
+    }
+    const isFav = favoriteIds.has(destId);
+    try {
+      if (isFav) {
+        await wishlistService.removeFromWishlist(destId, user.token);
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          next.delete(destId);
+          return next;
+        });
+        showToast('Removed from wishlist.', 'info');
+      } else {
+        await wishlistService.addToWishlist(destId, user.token);
+        setFavoriteIds((prev) => new Set(prev).add(destId));
+        showToast('Saved to wishlist!', 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'Unable to update wishlist.', 'error');
+    }
   };
 
-  const handleHeroSearchSubmit = (e) => {
+  const handleHeroSearch = (e) => {
     e.preventDefault();
-    if (!isAuthenticated) {
-      setAuthModalTarget('/recommendations');
-      return;
-    }
-    sessionStorage.setItem(
-      'homeSearch',
-      JSON.stringify({
-        destination: searchDestination.trim(),
-        budget: searchBudget,
-        season: searchSeason,
-      })
-    );
-    navigate('/recommendations');
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (searchSeason) params.set('season', searchSeason);
+    if (searchBudget) params.set('maxBudget', searchBudget);
+    setShowSuggestions(false);
+    navigate(`/destinations?${params.toString()}`);
   };
 
-  return (
-    <div className="landing-page">
-      {/* NAVBAR */}
-      <nav className={`navbar navbar-expand-lg ${scrolled ? 'scrolled' : ''}`}>
-        <div className="container">
-          <Link className="navbar-brand" to="/">
-            <i className="fa-solid fa-earth-americas me-2" />
-            TravelAI
-          </Link>
+  const content = (
+    <>
+      {/* BLUE-AND-WHITE TRAVEL HERO */}
+      <section
+        className="position-relative text-white py-5 rounded-bottom-4 overflow-hidden"
+        style={{
+          backgroundImage:
+            "linear-gradient(135deg, rgba(15, 23, 42, 0.72) 0%, rgba(29, 78, 216, 0.65) 100%), url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1600&q=80')",
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      >
+        <div className="container py-lg-5">
+          <div className="row justify-content-center text-center">
+            <div className="col-lg-10">
+              <span className="badge bg-white text-primary fw-semibold rounded-pill px-3 py-2 mb-3 shadow-sm">
+                <i className="fa-solid fa-compass me-1" />
+                Verified Destinations & Curated Travel Packages
+              </span>
+              <h1 className="display-5 fw-bold mb-3">
+                Discover Places Worth Traveling To
+              </h1>
+              <p className="lead text-white-50 mb-4 mx-auto" style={{ maxWidth: 680 }}>
+                Search approved destinations, explore nearby getaways on an interactive map, compare
+                verified travel packages, and book securely with Razorpay.
+              </p>
 
-          <button
-            className="navbar-toggler"
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Toggle navigation"
-          >
-            <span className="navbar-toggler-icon" />
-          </button>
-
-          <div className={`collapse navbar-collapse ${mobileMenuOpen ? 'show' : ''}`}>
-            <ul className="navbar-nav ms-auto align-items-lg-center gap-2">
-              <li className="nav-item">
-                <a className="nav-link" href="#home" onClick={() => setMobileMenuOpen(false)}>
-                  Home
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className="nav-link" href="#popular" onClick={() => setMobileMenuOpen(false)}>
-                  Destinations
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className="nav-link" href="#about" onClick={() => setMobileMenuOpen(false)}>
-                  About
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className="nav-link" href="#faq" onClick={() => setMobileMenuOpen(false)}>
-                  FAQ
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className="nav-link" href="#contact" onClick={() => setMobileMenuOpen(false)}>
-                  Contact
-                </a>
-              </li>
-
-              <li className="nav-item d-flex align-items-center gap-2 ms-lg-2 mt-2 mt-lg-0">
-                {isUserAuthenticated ? (
-                  <>
-                    <span className="nav-link text-primary fw-semibold me-1 d-none d-lg-inline">
-                      <i className="fa-regular fa-circle-user me-1" /> Hi, {user?.name || 'User'}
-                    </span>
-                    <Link to="/dashboard" className="btn btn-primary px-3 rounded-pill">
-                      <i className="fa-solid fa-gauge me-1" /> Dashboard
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn btn-outline-danger px-3 rounded-pill"
-                      onClick={logoutAll}
-                    >
-                      <i className="fa-solid fa-right-from-bracket me-1" /> Logout
-                    </button>
-                  </>
-                ) : isAdminAuthenticated ? (
-                  <>
-                    <Link to="/admin/dashboard" className="btn btn-primary px-3 rounded-pill">
-                      <i className="fa-solid fa-shield-halved me-1" /> Admin Dashboard
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn btn-outline-danger px-3 rounded-pill"
-                      onClick={logoutAll}
-                    >
-                      <i className="fa-solid fa-right-from-bracket me-1" /> Logout
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Link to="/login" className="btn btn-outline-primary rounded-pill px-4">
-                      Login
-                    </Link>
-                    <Link to="/register" className="btn btn-primary rounded-pill px-4">
-                      Register
-                    </Link>
-                  </>
-                )}
-              </li>
-            </ul>
-          </div>
-        </div>
-      </nav>
-
-      {/* HERO */}
-      <section className="hero" id="home">
-        <div className="container position-relative">
-          <div className="row align-items-center">
-            <div className="col-lg-7">
-              <div className="hero-content">
-                <h1>
-                  Discover Your Next <span>Dream Vacation</span>
-                </h1>
-                <p>
-                  Explore thousands of destinations with AI-powered travel recommendations. Find the
-                  perfect trip based on your budget, interests, season, and travel style.
-                </p>
-
-                <div className="hero-btn">
-                  <button
-                    type="button"
-                    className="btn btn-warning btn-lg"
-                    onClick={() => handleProtectedNav('/recommendations')}
-                  >
-                    <i className="fa-solid fa-magnifying-glass me-2" />
-                    Explore Now
-                  </button>
-                  <a href="#popular" className="btn btn-outline-light btn-lg">
-                    View Destinations
-                  </a>
-                </div>
-
-                {/* Search Card */}
-                <div className="search-card mt-4">
-                  <form onSubmit={handleHeroSearchSubmit}>
-                    <div className="row g-3">
-                      <div className="col-md-4">
-                        <label className="form-label">Destination</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          placeholder="Goa"
-                          value={searchDestination}
-                          onChange={(e) => setSearchDestination(e.target.value)}
-                        />
-                      </div>
-
-                      <div className="col-md-4">
-                        <label className="form-label">Budget</label>
-                        <select
-                          className="form-select"
-                          value={searchBudget}
-                          onChange={(e) => setSearchBudget(e.target.value)}
-                        >
-                          <option value="">Select Budget</option>
-                          <option value="₹5,000 - ₹10,000">₹5,000 - ₹10,000</option>
-                          <option value="₹10,000 - ₹25,000">₹10,000 - ₹25,000</option>
-                          <option value="₹25,000 - ₹50,000">₹25,000 - ₹50,000</option>
-                          <option value="Above ₹50,000">Above ₹50,000</option>
-                        </select>
-                      </div>
-
-                      <div className="col-md-4">
-                        <label className="form-label">Season</label>
-                        <select
-                          className="form-select"
-                          value={searchSeason}
-                          onChange={(e) => setSearchSeason(e.target.value)}
-                        >
-                          <option value="">Select Season</option>
-                          <option value="Summer">Summer</option>
-                          <option value="Winter">Winter</option>
-                          <option value="Monsoon">Monsoon</option>
-                        </select>
-                      </div>
-
-                      <div className="col-md-12 mt-3">
-                        <button type="submit" className="btn btn-primary search-btn w-100">
-                          <i className="fa-solid fa-plane-departure me-2" />
-                          Find My Perfect Trip
-                        </button>
-                      </div>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="float-card card1">
-            <i className="fa-solid fa-location-dot" />
-            <h5>500+ Places</h5>
-            <p>Explore worldwide destinations</p>
-          </div>
-
-          <div className="float-card card2">
-            <i className="fa-solid fa-star" />
-            <h5>4.9 Rating</h5>
-            <p>Loved by travelers</p>
-          </div>
-        </div>
-      </section>
-
-      {/* STATISTICS */}
-      <section className="py-5">
-        <div className="container">
-          <div className="row text-center g-4">
-            {[
-              ['10K+', 'Happy Travelers'],
-              ['500+', 'Amazing Destinations'],
-              ['150+', 'Travel Packages'],
-              ['4.9★', 'Customer Rating'],
-            ].map(([val, label]) => (
-              <div className="col-lg-3 col-md-6" key={label}>
-                <div className="p-4">
-                  <h1 className="fw-bold text-primary">{val}</h1>
-                  <p className="mb-0">{label}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FEATURES */}
-      <section className="py-5 bg-light" id="about">
-        <div className="container">
-          <div className="section-title">
-            <h2>Why Choose TravelAI?</h2>
-            <p>We make your journey simple, smart and memorable</p>
-          </div>
-
-          <div className="row g-4">
-            {[
-              ['fa-brain', 'Smart Recommendations', 'Our intelligent system suggests destinations according to your budget, season and interests.'],
-              ['fa-shield-halved', 'Safe & Secure', 'Enjoy secure booking, trusted places and verified travel information.'],
-              ['fa-clock', 'Save Your Time', 'Get personalized travel plans without spending hours searching.'],
-              ['fa-map-location-dot', 'Hidden Locations', 'Discover beautiful places that are less crowded and unique.'],
-              ['fa-comments', 'Travel Support', 'Get assistance before, during and after your trip.'],
-              ['fa-earth-americas', 'Worldwide Experience', 'Explore destinations from mountains to beaches worldwide.'],
-            ].map(([icon, title, text]) => (
-              <div className="col-lg-4 col-md-6" key={title}>
-                <div className="card border-0 shadow-sm p-4 text-center h-100 rounded-4">
-                  <div className="mb-3">
-                    <i className={`fa-solid ${icon} fa-3x text-primary`} />
-                  </div>
-                  <h4>{title}</h4>
-                  <p className="text-muted mb-0">{text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CATEGORY */}
-      <section className="py-5">
-        <div className="container">
-          <div className="section-title">
-            <h2>Explore By Category</h2>
-            <p>Choose your travel style</p>
-          </div>
-
-          <div className="row g-4">
-            {[
-              ['fa-umbrella-beach text-warning', 'Beach', 'Relax near oceans'],
-              ['fa-mountain-sun text-success', 'Adventure', 'Mountains & trekking'],
-              ['fa-city text-danger', 'City Tours', 'Explore modern cities'],
-              ['fa-camera text-info', 'Photography', 'Beautiful landscapes'],
-            ].map(([iconClass, title, sub]) => (
-              <div className="col-md-3 col-sm-6" key={title}>
-                <div className="card text-center shadow-sm border-0 p-4 rounded-4 h-100">
-                  <i className={`fa-solid ${iconClass} fa-3x mb-3`} />
-                  <h5>{title}</h5>
-                  <p className="text-muted mb-0">{sub}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* POPULAR DESTINATIONS */}
-      <section className="py-5" id="popular">
-        <div className="container">
-          <div className="section-title">
-            <h2>Popular Destinations</h2>
-            <p>Explore the most loved places by travelers</p>
-          </div>
-
-          <div className="row g-4">
-            {POPULAR_DESTINATIONS.map((dest) => (
-              <div className="col-lg-4 col-md-6" key={dest.name}>
-                <div className="card border-0 shadow-lg overflow-hidden rounded-4 h-100">
-                  <div className="position-relative">
-                    <img
-                      src={dest.img}
-                      alt={dest.name}
-                      className="img-fluid w-100"
-                      style={{ height: 260, objectFit: 'cover' }}
+              {/* SEARCH BAR WITH LIVE SUGGESTIONS */}
+              <form
+                onSubmit={handleHeroSearch}
+                className="bg-white text-dark p-3 rounded-4 shadow-lg text-start position-relative"
+              >
+                <div className="row g-2 align-items-end">
+                  <div className="col-md-5 position-relative">
+                    <label className="form-label small fw-bold text-muted mb-1">Where to?</label>
+                    <input
+                      type="text"
+                      className="form-control border-0 bg-light rounded-3"
+                      placeholder="Destination, city, state, or country..."
+                      value={searchQuery}
+                      onFocus={() => setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setShowSuggestions(true);
+                      }}
                     />
-                    {dest.rating && (
-                      <div className="position-absolute top-0 end-0 m-3">
-                        <span className="badge bg-warning text-dark p-2">⭐ {dest.rating}</span>
+                    {showSuggestions && suggestions.length > 0 && (
+                      <div className="search-suggestions-dropdown">
+                        {suggestions.map((s, idx) => (
+                          <button
+                            key={`${s.type}-${s.label}-${idx}`}
+                            type="button"
+                            className="search-suggestion-item"
+                            onMouseDown={() => {
+                              if (s.destinationId) {
+                                navigate(`/destinations/${s.destinationId}`);
+                              } else {
+                                setSearchQuery(s.value);
+                                setShowSuggestions(false);
+                              }
+                            }}
+                          >
+                            <span className="fw-semibold text-dark small">{s.label}</span>
+                            <span className="badge bg-primary-subtle text-primary rounded-pill">
+                              {s.type}
+                            </span>
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>
-                  <div className="card-body d-flex flex-column">
-                    <h4>{dest.name}</h4>
-                    <p className="text-muted flex-grow-1">{dest.desc}</p>
-                    <div className="d-flex justify-content-between align-items-center">
-                      <strong className="fs-5 text-success">₹{dest.price}</strong>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-pill px-4"
-                        onClick={() => handleProtectedNav('/recommendations')}
-                      >
-                        Explore
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* PACKAGES */}
-      <section className="py-5 bg-light">
-        <div className="container">
-          <div className="section-title">
-            <h2>Trending Packages</h2>
-            <p>Best travel packages selected for you</p>
-          </div>
-
-          <div className="row g-4">
-            {[
-              {
-                name: 'Goa Premium Trip',
-                price: '₹18,999',
-                items: [
-                  ['fa-calendar', '4 Days / 3 Nights'],
-                  ['fa-hotel', 'Luxury Hotel'],
-                  ['fa-utensils', 'Food Included'],
-                  ['fa-car', 'Transport Included'],
-                ],
-              },
-              {
-                name: 'Manali Adventure',
-                price: '₹26,999',
-                items: [
-                  ['fa-calendar', '5 Days / 4 Nights'],
-                  ['fa-person-hiking', 'Adventure Activities'],
-                  ['fa-hotel', 'Mountain Resort'],
-                  ['fa-camera', 'Sightseeing'],
-                ],
-              },
-              {
-                name: 'Kerala Relax Tour',
-                price: '₹30,999',
-                items: [
-                  ['fa-calendar', '6 Days / 5 Nights'],
-                  ['fa-water', 'House Boat Stay'],
-                  ['fa-camera', 'Nature Tour'],
-                  ['fa-utensils', 'Traditional Food'],
-                ],
-              },
-            ].map((pkg) => (
-              <div className="col-lg-4" key={pkg.name}>
-                <div className="card border-0 shadow h-100 rounded-4">
-                  <div className="card-body p-4 d-flex flex-column">
-                    <h3>{pkg.name}</h3>
-                    <div className="text-warning mb-3">★★★★★</div>
-                    <ul className="list-unstyled flex-grow-1">
-                      {pkg.items.map(([ic, txt]) => (
-                        <li className="mb-2" key={txt}>
-                          <i className={`fa-solid ${ic} text-primary me-2`} />
-                          {txt}
-                        </li>
-                      ))}
-                    </ul>
-                    <h4 className="text-primary mb-3">{pkg.price}</h4>
-                    <button
-                      type="button"
-                      className="btn btn-primary rounded-pill w-100"
-                      onClick={() => handleProtectedNav('/booking')}
+                  <div className="col-md-3">
+                    <label className="form-label small fw-bold text-muted mb-1">Travel Season</label>
+                    <select
+                      className="form-select border-0 bg-light rounded-3"
+                      value={searchSeason}
+                      onChange={(e) => setSearchSeason(e.target.value)}
                     >
-                      Book Now
+                      <option value="">Any Season</option>
+                      <option value="Summer">Summer</option>
+                      <option value="Winter">Winter</option>
+                      <option value="Monsoon">Monsoon</option>
+                      <option value="Spring">Spring</option>
+                      <option value="Autumn">Autumn</option>
+                    </select>
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small fw-bold text-muted mb-1">Max Budget</label>
+                    <select
+                      className="form-select border-0 bg-light rounded-3"
+                      value={searchBudget}
+                      onChange={(e) => setSearchBudget(e.target.value)}
+                    >
+                      <option value="">Any</option>
+                      <option value="5000">₹5,000</option>
+                      <option value="15000">₹15,000</option>
+                      <option value="30000">₹30,000</option>
+                      <option value="50000">₹50,000</option>
+                      <option value="100000">₹1,00,000</option>
+                    </select>
+                  </div>
+                  <div className="col-md-2 d-grid">
+                    <button type="submit" className="btn btn-primary fw-semibold rounded-3 py-2">
+                      <i className="fa-solid fa-magnifying-glass me-1" /> Search
                     </button>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* REVIEWS */}
-      <section className="py-5">
-        <div className="container">
-          <div className="section-title">
-            <h2>What Our Travelers Say</h2>
-            <p>Thousands of happy travelers trust us</p>
-          </div>
-          <div className="row g-4">
-            {[
-              ['Rahul Sharma', 'Mumbai, India', 'https://randomuser.me/api/portraits/men/32.jpg', '"TravelAI made my vacation planning extremely easy. The recommendation was perfect according to my budget."'],
-              ['Priya Patel', 'Pune, India', 'https://randomuser.me/api/portraits/women/44.jpg', '"I found amazing destinations which I never knew before. The personalized suggestions were awesome."'],
-              ['Amit Verma', 'Delhi, India', 'https://randomuser.me/api/portraits/men/76.jpg', '"The booking process was simple and the travel package was worth every penny."'],
-            ].map(([name, city, avatar, quote]) => (
-              <div className="col-lg-4 col-md-6" key={name}>
-                <div className="card border-0 shadow p-4 h-100 rounded-4">
-                  <div className="text-warning mb-3">★★★★★</div>
-                  <p className="flex-grow-1">{quote}</p>
-                  <div className="d-flex align-items-center mt-3">
-                    <img src={avatar} width="55" height="55" className="rounded-circle" alt={name} />
-                    <div className="ms-3">
-                      <h6 className="mb-0">{name}</h6>
-                      <small className="text-muted">{city}</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* GALLERY */}
-      <section className="py-5 bg-light">
-        <div className="container">
-          <div className="section-title">
-            <h2>Travel Gallery</h2>
-            <p>Explore beautiful moments from around the world</p>
-          </div>
-          <div className="row g-3">
-            {[
-              'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee',
-              'https://images.unsplash.com/photo-1501785888041-af3ef285b470',
-              'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1',
-              'https://images.unsplash.com/photo-1548013146-72479768bada',
-              'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1',
-              'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b',
-            ].map((src) => (
-              <div className="col-lg-4 col-md-6" key={src}>
-                <img
-                  src={src}
-                  alt="Travel Gallery"
-                  className="img-fluid rounded shadow"
-                  style={{ height: 280, width: '100%', objectFit: 'cover' }}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="py-5" id="faq">
-        <div className="container">
-          <div className="section-title">
-            <h2>Frequently Asked Questions</h2>
-            <p>Everything you need to know before travelling</p>
-          </div>
-
-          <div className="accordion">
-            {FAQS.map((item, idx) => {
-              const isOpen = openFaqIdx === idx;
-              return (
-                <div className="accordion-item" key={item.q}>
-                  <h2 className="accordion-header">
-                    <button
-                      type="button"
-                      className={`accordion-button ${isOpen ? '' : 'collapsed'}`}
-                      onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
-                    >
-                      {item.q}
-                    </button>
-                  </h2>
-                  {isOpen && (
-                    <div className="accordion-collapse collapse show">
-                      <div className="accordion-body">{item.a}</div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* NEWSLETTER */}
-      <section className="py-5 bg-primary text-white" id="contact">
-        <div className="container text-center">
-          <h2 className="fw-bold">Subscribe For Travel Updates</h2>
-          <p className="mb-4">Get latest destinations, offers and travel packages directly in your inbox.</p>
-          <div className="row justify-content-center">
-            <div className="col-lg-6">
-              <form
-                className="input-group"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (newsletterEmail.trim()) {
-                    setNewsletterSubscribed(true);
-                    setNewsletterEmail('');
-                  }
-                }}
-              >
-                <input
-                  type="email"
-                  className="form-control form-control-lg"
-                  placeholder="Enter your email"
-                  value={newsletterEmail}
-                  onChange={(e) => {
-                    setNewsletterEmail(e.target.value);
-                    setNewsletterSubscribed(false);
-                  }}
-                  required
-                />
-                <button type="submit" className="btn btn-warning px-4 fw-semibold">
-                  Subscribe
-                </button>
               </form>
-              {newsletterSubscribed && (
-                <div className="mt-3 text-warning fw-semibold">
-                  <i className="fa-solid fa-circle-check me-1" /> Thank you for subscribing to TravelAI updates!
-                </div>
-              )}
+
+              {/* CATEGORY QUICK PILLS */}
+              <div className="d-flex flex-wrap justify-content-center gap-2 mt-4">
+                {QUICK_CATEGORIES.map((cat) => (
+                  <Link
+                    key={cat.label}
+                    to={`/destinations?category=${encodeURIComponent(cat.label)}`}
+                    className="btn btn-sm hero-category-pill rounded-pill px-3 py-2"
+                  >
+                    <i className={`fa-solid ${cat.icon} me-1`} />
+                    {cat.label}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* FOOTER */}
-      <footer className="bg-dark text-white pt-5 pb-3">
-        <div className="container">
-          <div className="row g-4">
-            <div className="col-lg-4">
-              <h3 className="fw-bold">
-                <i className="fa-solid fa-earth-asia me-2" />
-                TravelAI
-              </h3>
-              <p>
-                Discover amazing destinations with personalized travel recommendations. Plan your perfect
-                journey with us.
-              </p>
-            </div>
-            <div className="col-lg-2 col-md-6">
-              <h5 className="text-warning mb-3">Quick Links</h5>
-              <ul className="list-unstyled">
-                <li className="mb-2"><a href="#home" className="text-white text-decoration-none">Home</a></li>
-                <li className="mb-2"><a href="#popular" className="text-white text-decoration-none">Destinations</a></li>
-                <li className="mb-2"><a href="#about" className="text-white text-decoration-none">About</a></li>
-                <li className="mb-2"><a href="#faq" className="text-white text-decoration-none">FAQ</a></li>
-              </ul>
-            </div>
-            <div className="col-lg-3 col-md-6">
-              <h5 className="text-warning mb-3">Services</h5>
-              <ul className="list-unstyled">
-                <li className="mb-2"><i className="fa-solid fa-plane me-2" />Flight Booking</li>
-                <li className="mb-2"><i className="fa-solid fa-hotel me-2" />Hotel Booking</li>
-                <li className="mb-2"><i className="fa-solid fa-map me-2" />Tour Packages</li>
-                <li className="mb-2"><i className="fa-solid fa-headset me-2" />24/7 Support</li>
-              </ul>
-            </div>
-            <div className="col-lg-3">
-              <h5 className="text-warning mb-3">Contact Us</h5>
-              <p><i className="fa-solid fa-location-dot me-2" />Pune, Maharashtra</p>
-              <p><i className="fa-solid fa-phone me-2" />+91 9876543210</p>
-              <p><i className="fa-solid fa-envelope me-2" />support@travelai.com</p>
-            </div>
-          </div>
-          <hr className="mt-4" />
-          <div className="text-center">
-            <p className="mb-0">© 2026 TravelAI. All Rights Reserved.</p>
-          </div>
-        </div>
-      </footer>
-
-      {showTopBtn && (
-        <button
-          id="topBtn"
-          type="button"
-          className="btn btn-primary rounded-circle"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="Back to top"
-        >
-          <i className="fa-solid fa-arrow-up" />
-        </button>
-      )}
-
-      {/* Auth Required Modal */}
-      {authModalTarget && (
-        <div
-          className="modal fade show d-block"
-          tabIndex="-1"
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}
-          onClick={() => setAuthModalTarget(null)}
-        >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-content border-0 shadow-lg" style={{ borderRadius: '20px', overflow: 'hidden' }}>
-              <div className="modal-header border-0 bg-primary text-white p-4">
-                <h5 className="modal-title fw-bold">
-                  <i className="fa-solid fa-lock me-2 text-warning" /> Sign In to Explore
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close btn-close-white"
-                  onClick={() => setAuthModalTarget(null)}
-                />
+      <div className="container py-5">
+        {/* RECENTLY VIEWED DESTINATIONS (Authenticated travelers) */}
+        {recentlyViewed.length > 0 && (
+          <section className="mb-5">
+            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+              <div>
+                <h2 className="fw-bold mb-1">Recently Viewed Destinations</h2>
+                <p className="text-muted mb-0">Pick up right where you left off</p>
               </div>
-              <div className="modal-body p-4 text-center">
-                <div
-                  className="mb-3 mx-auto d-flex align-items-center justify-content-center"
-                  style={{
-                    width: 70,
-                    height: 70,
-                    background: 'rgba(13, 110, 253, 0.1)',
-                    borderRadius: '50%',
-                  }}
-                >
-                  <i className="fa-solid fa-compass fa-2x text-primary" />
+              <Link to="/destinations" className="btn btn-outline-primary rounded-pill btn-sm px-3">
+                Explore More
+              </Link>
+            </div>
+            <div className="row g-4">
+              {recentlyViewed.slice(0, 3).map((d) => (
+                <div key={`recent-${d.destinationId}`} className="col-md-6 col-lg-4">
+                  <DestinationCard
+                    item={d}
+                    isFav={favoriteIds.has(d.destinationId)}
+                    onToggleWishlist={handleToggleWishlist}
+                    showWishlistBtn={isUserAuthenticated}
+                  />
                 </div>
-                <h5 className="fw-bold mb-2">Welcome to TravelAI</h5>
-                <p className="text-muted mb-4">
-                  To explore AI-powered personalized recommendations, view destinations, and book your
-                  dream vacation, please log in or register a new account.
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* POPULAR DESTINATIONS */}
+        <section className="mb-5">
+          <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+            <div>
+              <h2 className="fw-bold mb-1">Popular Destinations</h2>
+              <p className="text-muted mb-0">Handpicked approved destinations loved by travelers</p>
+            </div>
+            <Link to="/destinations" className="btn btn-outline-primary rounded-pill btn-sm px-3">
+              View All <i className="fa-solid fa-arrow-right ms-1" />
+            </Link>
+          </div>
+          {loading ? (
+            <SkeletonGrid count={3} />
+          ) : popularDestinations.length === 0 ? (
+            <div className="bg-white rounded-4 p-4 text-center text-muted border">
+              No approved destinations available yet.
+            </div>
+          ) : (
+            <div className="row g-4">
+              {popularDestinations.map((d) => (
+                <div key={d.destinationId} className="col-md-6 col-lg-4">
+                  <DestinationCard
+                    item={d}
+                    isFav={favoriteIds.has(d.destinationId)}
+                    onToggleWishlist={handleToggleWishlist}
+                    showWishlistBtn={isUserAuthenticated}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* TRENDING DESTINATIONS */}
+        {trendingDestinations.length > 0 && (
+          <section className="mb-5">
+            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+              <div>
+                <h2 className="fw-bold mb-1">Trending Destinations</h2>
+                <p className="text-muted mb-0">Most booked and highest rated spots right now</p>
+              </div>
+              <Link to="/destinations?sortBy=popularity" className="btn btn-outline-primary rounded-pill btn-sm px-3">
+                Explore Trending
+              </Link>
+            </div>
+            <div className="row g-4">
+              {trendingDestinations.map((d) => (
+                <div key={`trend-${d.destinationId}`} className="col-md-6 col-lg-4">
+                  <DestinationCard
+                    item={d}
+                    isFav={favoriteIds.has(d.destinationId)}
+                    onToggleWishlist={handleToggleWishlist}
+                    showWishlistBtn={isUserAuthenticated}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* RECOMMENDED FOR YOU */}
+        {recommendedDestinations.length > 0 && (
+          <section className="mb-5">
+            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+              <div>
+                <h2 className="fw-bold mb-1">
+                  {isUserAuthenticated ? 'Recommended For You' : 'Recommended Destinations'}
+                </h2>
+                <p className="text-muted mb-0">
+                  Matched by budget, interests, travel season, duration, and ratings
                 </p>
-                <div className="d-grid gap-2">
-                  <Link
-                    to={`/login?msg=auth_required&redirect=${encodeURIComponent(authModalTarget)}`}
-                    className="btn btn-primary btn-lg rounded-pill py-2 fw-semibold"
-                  >
-                    <i className="fa-solid fa-right-to-bracket me-2" /> Log In
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="btn btn-outline-primary btn-lg rounded-pill py-2 fw-semibold"
-                  >
-                    <i className="fa-solid fa-user-plus me-2" /> Register New Account
-                  </Link>
-                </div>
               </div>
-              <div className="modal-footer border-0 bg-light justify-content-center py-3">
-                <small className="text-muted">Takes less than 1 minute to create an account!</small>
-              </div>
+              <Link to="/trip-finder" className="btn btn-primary rounded-pill btn-sm px-3">
+                Open Trip Finder
+              </Link>
             </div>
+            <div className="row g-4">
+              {recommendedDestinations.map((d) => (
+                <div key={`rec-${d.destinationId}`} className="col-md-6 col-lg-4">
+                  <DestinationCard
+                    item={d}
+                    isFav={favoriteIds.has(d.destinationId)}
+                    onToggleWishlist={handleToggleWishlist}
+                    showWishlistBtn={isUserAuthenticated}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* BUDGET-FRIENDLY TRIPS */}
+        {budgetDestinations.length > 0 && (
+          <section className="mb-5">
+            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+              <div>
+                <h2 className="fw-bold mb-1">Budget-Friendly Trips</h2>
+                <p className="text-muted mb-0">Memorable escapes designed for lighter budgets</p>
+              </div>
+              <Link to="/destinations?sortBy=price_asc" className="btn btn-outline-primary rounded-pill btn-sm px-3">
+                Lowest Budget First
+              </Link>
+            </div>
+            <div className="row g-4">
+              {budgetDestinations.map((d) => (
+                <div key={`bud-${d.destinationId}`} className="col-md-6 col-lg-4">
+                  <DestinationCard
+                    item={d}
+                    isFav={favoriteIds.has(d.destinationId)}
+                    onToggleWishlist={handleToggleWishlist}
+                    showWishlistBtn={isUserAuthenticated}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* POPULAR TRAVEL PACKAGES */}
+        <section className="mb-5">
+          <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+            <div>
+              <h2 className="fw-bold mb-1">Popular Travel Packages</h2>
+              <p className="text-muted mb-0">Curated itineraries with live departure dates & verified pricing</p>
+            </div>
+            <Link to="/packages" className="btn btn-outline-primary rounded-pill btn-sm px-3">
+              All Packages
+            </Link>
           </div>
-        </div>
-      )}
-    </div>
+          {packages.length === 0 ? (
+            <div className="bg-white rounded-4 p-4 text-center text-muted border">
+              Approved travel packages published by contributors and admins will appear here.
+            </div>
+          ) : (
+            <div className="row g-4">
+              {packages.slice(0, 3).map((pkg) => (
+                <div key={pkg.packageId} className="col-md-6 col-lg-4">
+                  <div className="travel-card h-100 d-flex flex-column">
+                    <img
+                      src={getImageUrl(pkg.primaryImageUrl)}
+                      alt={pkg.name}
+                      className="travel-card-img"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;
+                      }}
+                    />
+                    <div className="p-3 d-flex flex-column flex-grow-1">
+                      <div className="d-flex justify-content-between align-items-center mb-1">
+                        <span className="badge bg-primary-subtle text-primary rounded-pill">
+                          {pkg.days}D / {pkg.nights}N
+                        </span>
+                        <small className="text-muted">{pkg.destinationName}</small>
+                      </div>
+                      <h5 className="fw-bold mb-2">{pkg.name}</h5>
+                      <p className="text-muted small flex-grow-1 mb-3">
+                        {pkg.description?.length > 100 ? `${pkg.description.slice(0, 100)}...` : pkg.description}
+                      </p>
+                      <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                        <div>
+                          <small className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
+                            Per person
+                          </small>
+                          <span className="fw-bold fs-6">₹{formatCurrency(pkg.pricePerPerson)}</span>
+                        </div>
+                        <Link to={`/packages/${pkg.packageId}`} className="btn btn-primary btn-sm rounded-pill px-3">
+                          View Package
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* CUSTOMER REVIEWS */}
+        <section className="mb-2">
+          <div className="mb-4">
+            <h2 className="fw-bold mb-1">Customer Reviews</h2>
+            <p className="text-muted mb-0">Verified feedback from travelers who completed their trips</p>
+          </div>
+          {reviews.length === 0 ? (
+            <div className="bg-white rounded-4 border p-4 text-center text-muted">
+              Verified traveler reviews will appear here as trips are completed and reviewed.
+            </div>
+          ) : (
+            <div className="row g-4">
+              {reviews.slice(0, 3).map((r) => (
+                <div key={r.reviewId} className="col-md-4">
+                  <div className="bg-white rounded-4 border p-4 h-100 shadow-sm">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <span className="fw-bold">{r.userName}</span>
+                      <span className="badge bg-warning-subtle text-dark rounded-pill">
+                        <i className="fa-solid fa-star text-warning me-1" />
+                        {r.rating}/5
+                      </span>
+                    </div>
+                    <small className="text-primary d-block mb-2">{r.destinationName}</small>
+                    <p className="text-muted small mb-0">{r.comment || 'Wonderful travel experience!'}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  );
+
+  if (publicHome) {
+    return (
+      <div className={`bg-light min-vh-100 d-flex flex-column ${isUserAuthenticated ? 'has-mobile-bottom-nav' : ''}`}>
+        <PublicNavbar />
+        <main className="flex-grow-1">{content}</main>
+        <PublicFooter />
+        <MobileBottomNav />
+      </div>
+    );
+  }
+
+  return (
+    <TravelerAdaptiveShell
+      title="Traveler Home"
+      subtitle="Explore destinations, personalized recommendations & travel packages"
+    >
+      {content}
+    </TravelerAdaptiveShell>
   );
 }

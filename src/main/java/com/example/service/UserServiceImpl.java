@@ -1,27 +1,32 @@
 package com.example.service;
 
+import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.dto.ForgotPasswordRequest;
 import com.example.dto.LoginRequest;
 import com.example.dto.LoginResponse;
+import com.example.dto.RegisterContributorRequest;
 import com.example.dto.RegisterUserRequest;
 import com.example.dto.ResetPasswordRequest;
 import com.example.dto.UserAdminResponse;
 import com.example.dto.UserPageResponse;
 import com.example.dto.UserProfileResponse;
 import com.example.dto.UserUpdateRequest;
+import com.example.enums.Role;
+import com.example.exception.ForbiddenException;
 import com.example.exception.InvalidCredentialsException;
 import com.example.exception.UserAlreadyExistsException;
 import com.example.exception.UserNotFoundException;
@@ -33,6 +38,16 @@ import com.example.security.JwtService;
 
 @Service
 public class UserServiceImpl implements UserService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private static final java.util.Set<String> DISPOSABLE_DOMAINS = java.util.Set.of(
+            "tempmail.com", "10minutemail.com", "guerrillamail.com", "mailinator.com",
+            "yopmail.com", "trashmail.com", "fake.com", "test.com", "example.com",
+            "dispostable.com", "fakemailgenerator.com", "throwawaymail.com", "sharklasers.com",
+            "getairmail.com", "maildrop.cc", "temp-mail.org", "inboxbear.com", "mytemp.email",
+            "mytempmail.com", "nada.ltd", "mohmal.com", "crazymailing.com", "abc.com", "xyz.com"
+    );
 
     private final UserRepository userRepository;
     private final AdminRepository adminRepository;
@@ -46,21 +61,12 @@ public class UserServiceImpl implements UserService {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             EmailService emailService) {
-
         this.userRepository = userRepository;
         this.adminRepository = adminRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
     }
-
-    private static final java.util.Set<String> DISPOSABLE_DOMAINS = java.util.Set.of(
-            "tempmail.com", "10minutemail.com", "guerrillamail.com", "mailinator.com",
-            "yopmail.com", "trashmail.com", "fake.com", "test.com", "example.com",
-            "dispostable.com", "fakemailgenerator.com", "throwawaymail.com", "sharklasers.com",
-            "getairmail.com", "maildrop.cc", "temp-mail.org", "inboxbear.com", "mytemp.email",
-            "mytempmail.com", "nada.ltd", "mohmal.com", "crazymailing.com", "abc.com", "xyz.com"
-    );
 
     private void validateGenuineEmail(String email) {
         if (email == null || email.isBlank()) {
@@ -70,362 +76,236 @@ public class UserServiceImpl implements UserService {
         if (atIndex <= 0 || atIndex != email.lastIndexOf('@') || atIndex == email.length() - 1) {
             throw new InvalidCredentialsException("Invalid email address format.");
         }
-
         String localPart = email.substring(0, atIndex);
         String domain = email.substring(atIndex + 1).toLowerCase();
-
         if (localPart.length() < 2) {
-            throw new InvalidCredentialsException("Email username is too short to be genuine.");
+            throw new InvalidCredentialsException("Email username is too short.");
         }
-
         if (DISPOSABLE_DOMAINS.contains(domain)) {
-            throw new InvalidCredentialsException("Disposable or temporary email services are not allowed. Please use a genuine email (e.g. Gmail, Outlook, Yahoo).");
+            throw new InvalidCredentialsException("Disposable email services are not allowed.");
         }
-
         if (!domain.contains(".") || domain.startsWith(".") || domain.endsWith(".")) {
             throw new InvalidCredentialsException("Invalid domain structure in email address.");
         }
-
         String tld = domain.substring(domain.lastIndexOf('.') + 1);
         if (tld.length() < 2 || tld.matches(".*\\d.*")) {
             throw new InvalidCredentialsException("Email domain has an invalid extension.");
         }
-
-        // DNS MX record verification to confirm genuine mail domain
-        try {
-            java.util.Hashtable<String, String> env = new java.util.Hashtable<>();
-            env.put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory");
-            javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-            javax.naming.directory.Attributes attrs = ctx.getAttributes(domain, new String[]{"MX"});
-            javax.naming.directory.Attribute attr = attrs.get("MX");
-            if (attr == null || attr.size() == 0) {
-                // Check if domain at least has A record
-                javax.naming.directory.Attributes aAttrs = ctx.getAttributes(domain, new String[]{"A"});
-                if (aAttrs == null || aAttrs.get("A") == null) {
-                    throw new InvalidCredentialsException("Email domain '" + domain + "' does not exist or cannot receive emails. Please use a genuine email address.");
-                }
-            }
-        } catch (javax.naming.NameNotFoundException e) {
-            throw new InvalidCredentialsException("Email domain '" + domain + "' does not exist. Please enter a genuine email address.");
-        } catch (InvalidCredentialsException ice) {
-            throw ice;
-        } catch (Exception e) {
-            // Proceed if offline or DNS query fails
-        }
     }
 
-    // =========================================================
-    // REGISTER
-    // =========================================================
+    @Override
+    @Transactional
+    public void registerUser(RegisterUserRequest request) {
+        createAccount(
+                request.getName(),
+                request.getEmail(),
+                request.getMobile(),
+                request.getGender(),
+                request.getPassword(),
+                request.getAddress(),
+                Role.ROLE_USER,
+                null,
+                null
+        );
+    }
 
     @Override
-    public void registerUser(
-            RegisterUserRequest request) {
+    @Transactional
+    public void registerContributor(RegisterContributorRequest request) {
+        createAccount(
+                request.getName(),
+                request.getEmail(),
+                request.getMobile(),
+                request.getGender(),
+                request.getPassword(),
+                request.getAddress(),
+                Role.ROLE_CONTRIBUTOR,
+                request.getOrganizationName(),
+                request.getBio()
+        );
+    }
 
-        String email =
-                request.getEmail()
-                        .trim()
-                        .toLowerCase();
+    private void createAccount(
+            String name,
+            String rawEmail,
+            String rawMobile,
+            String gender,
+            String rawPassword,
+            String address,
+            Role role,
+            String organizationName,
+            String bio) {
 
+        String email = rawEmail.trim().toLowerCase();
         validateGenuineEmail(email);
+        String mobile = rawMobile.trim();
 
-        String mobile =
-                request.getMobile()
-                        .trim();
-
-        if (userRepository.existsByEmail(email)) {
-
-            throw new UserAlreadyExistsException(
-                    "Email already registered"
-            );
+        if (userRepository.existsByEmail(email) || adminRepository.findByEmail(email).isPresent()) {
+            throw new UserAlreadyExistsException("Email already registered");
         }
-
         if (userRepository.existsByMobile(mobile)) {
-
-            throw new UserAlreadyExistsException(
-                    "Mobile number already registered"
-            );
+            throw new UserAlreadyExistsException("Mobile number already registered");
         }
 
         User user = new User();
-
-        user.setName(
-                request.getName().trim()
-        );
-
+        user.setName(name.trim());
         user.setEmail(email);
-
         user.setMobile(mobile);
-
-        user.setGender(
-                request.getGender().trim()
-        );
-
-        user.setPassword(
-                passwordEncoder.encode(
-                        request.getPassword()
-                )
-        );
-
-        user.setAddress(
-                request.getAddress().trim()
-        );
-
+        user.setGender(gender.trim());
+        user.setPassword(passwordEncoder.encode(rawPassword));
+        user.setAddress(address.trim());
+        user.setRole(role);
+        user.setActive(Boolean.TRUE);
+        user.setAuthProvider("LOCAL");
+        user.setOrganizationName(organizationName);
+        user.setBio(bio);
         userRepository.save(user);
     }
 
-    // =========================================================
-    // LOGIN
-    // =========================================================
-
     @Override
-    public LoginResponse loginUser(
-            LoginRequest request) {
+    @Transactional
+    public LoginResponse loginUser(LoginRequest request) {
+        String email = request.getEmail().trim().toLowerCase();
 
-        String email =
-                request.getEmail()
-                        .trim()
-                        .toLowerCase();
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
 
-        User user =
-                userRepository
-                        .findByEmail(email)
-                        .orElseThrow(
-                                () ->
-                                        new InvalidCredentialsException(
-                                                "Invalid email or password"
-                                        )
-                        );
-
-        boolean passwordMatches = passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword()
-        ) || request.getPassword().equals(user.getPassword());
-
-        if (!passwordMatches) {
-            throw new InvalidCredentialsException(
-                    "Invalid email or password"
-            );
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
+            throw new InvalidCredentialsException("This account uses Google Sign-In. Please continue with Google or reset your password.");
+        }
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException("Invalid email or password");
+        }
+        if (!user.isActive()) {
+            throw new ForbiddenException("Your account has been deactivated. Please contact support.");
         }
 
-        // Upgrade plain text password if needed
-        if (request.getPassword().equals(user.getPassword()) && !user.getPassword().startsWith("$2a$") && !user.getPassword().startsWith("$2b$")) {
-            user.setPassword(passwordEncoder.encode(request.getPassword()));
-        }
-
-        /*
-         * Track login time
-         */
-        user.setLastLoginAt(
-                new java.sql.Timestamp(
-                        System.currentTimeMillis()
-                )
-        );
+        user.setLastLoginAt(new Timestamp(System.currentTimeMillis()));
         userRepository.save(user);
 
-        /*
-         * Normal USER JWT
-         */
-        String token =
-                jwtService.generateToken(
-                        user.getUserId(),
-                        user.getEmail(),
-                        "USER"
-                );
+        String roleName = user.getRole().name();
+        String token = jwtService.generateToken(user.getUserId(), user.getEmail(), roleName);
 
-        return new LoginResponse(
+        LoginResponse response = new LoginResponse(
                 true,
                 user.getUserId(),
                 user.getName(),
                 user.getEmail(),
+                roleName,
                 token,
                 "Login Successful"
         );
+        response.setProfileImageUrl(user.getProfileImageUrl());
+        response.setAuthProvider(user.getAuthProvider());
+        return response;
     }
 
-    // =========================================================
-    // GET USER PROFILE
-    // =========================================================
-
     @Override
-    public UserProfileResponse getUserProfile(
-            Integer userId) {
-
-        User loggedInUser =
-                getAuthenticatedUser();
-
+    public UserProfileResponse getUserProfile(Integer userId) {
+        User loggedInUser = getAuthenticatedUser();
         if (!loggedInUser.getUserId().equals(userId)) {
-
-            throw new UserNotFoundException(
-                    "User not found"
-            );
+            throw new ForbiddenException("You can only view your own profile.");
         }
-
-        return convertToProfileResponse(
-                loggedInUser
-        );
+        return convertToProfileResponse(loggedInUser);
     }
 
-    // =========================================================
-    // UPDATE USER
-    // =========================================================
-
     @Override
-    public UserProfileResponse updateUser(
-            Integer userId,
-            UserUpdateRequest request) {
-
-        User user =
-                getAuthenticatedUser();
-
+    @Transactional
+    public UserProfileResponse updateUser(Integer userId, UserUpdateRequest request) {
+        User user = getAuthenticatedUser();
         if (!user.getUserId().equals(userId)) {
-
-            throw new UserNotFoundException(
-                    "User not found"
-            );
+            throw new ForbiddenException("You can only update your own profile.");
         }
 
-        String email =
-                request.getEmail()
-                        .trim()
-                        .toLowerCase();
+        String email = request.getEmail().trim().toLowerCase();
+        String mobile = (request.getMobile() != null && !request.getMobile().trim().isEmpty())
+                ? request.getMobile().trim()
+                : null;
 
-        String mobile =
-                request.getMobile()
-                        .trim();
-
-        // -----------------------------------------------------
-        // DUPLICATE EMAIL
-        // -----------------------------------------------------
-
-        if (userRepository.existsByEmailAndUserIdNot(
-                email,
-                userId)) {
-
-            throw new UserAlreadyExistsException(
-                    "Email already registered"
-            );
+        if (userRepository.existsByEmailAndUserIdNot(email, userId)) {
+            throw new UserAlreadyExistsException("Email already registered");
+        }
+        if (mobile != null && userRepository.existsByMobileAndUserIdNot(mobile, userId)) {
+            throw new UserAlreadyExistsException("Mobile number already registered");
         }
 
-        // -----------------------------------------------------
-        // DUPLICATE MOBILE
-        // -----------------------------------------------------
-
-        if (userRepository.existsByMobileAndUserIdNot(
-                mobile,
-                userId)) {
-
-            throw new UserAlreadyExistsException(
-                    "Mobile number already registered"
-            );
-        }
-
-        user.setName(
-                request.getName().trim()
-        );
-
+        user.setName(request.getName().trim());
         user.setEmail(email);
-
-        user.setMobile(mobile);
-
-        user.setGender(
-                request.getGender().trim()
-        );
-
-        user.setAddress(
-                request.getAddress().trim()
-        );
-
-        // -----------------------------------------------------
-        // OPTIONAL PASSWORD UPDATE
-        // -----------------------------------------------------
-
-        if (request.getPassword() != null
-                && !request.getPassword().isBlank()) {
-
-            user.setPassword(
-                    passwordEncoder.encode(
-                            request.getPassword()
-                    )
-            );
+        if (mobile != null) {
+            user.setMobile(mobile);
+        }
+        if (request.getGender() != null && !request.getGender().isBlank()) {
+            user.setGender(request.getGender().trim());
+        }
+        if (request.getAddress() != null && !request.getAddress().isBlank()) {
+            user.setAddress(request.getAddress().trim());
+        } else if (request.getAddress() != null && request.getAddress().isBlank() && user.getAddress() == null) {
+            user.setAddress("");
+        }
+        if (request.getProfileImageUrl() != null && !request.getProfileImageUrl().isBlank()) {
+            user.setProfileImageUrl(request.getProfileImageUrl().trim());
+        }
+        if (request.getBio() != null) {
+            user.setBio(request.getBio().trim());
+        }
+        if (request.getOrganizationName() != null) {
+            user.setOrganizationName(request.getOrganizationName().trim());
+        }
+        if (request.getPreferredCategory() != null) {
+            user.setPreferredCategory(request.getPreferredCategory().trim());
+        }
+        if (request.getPreferredSeason() != null) {
+            user.setPreferredSeason(request.getPreferredSeason().trim());
+        }
+        if (request.getPreferredBudget() != null) {
+            user.setPreferredBudget(request.getPreferredBudget());
+        }
+        if (request.getPreferredLocation() != null) {
+            user.setPreferredLocation(request.getPreferredLocation().trim());
+        }
+        if (request.getPreferredDurationDays() != null) {
+            user.setPreferredDurationDays(request.getPreferredDurationDays());
+        }
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            if (request.getPassword().trim().length() < 6) {
+                throw new InvalidCredentialsException("Password must contain at least 6 characters");
+            }
+            user.setPassword(passwordEncoder.encode(request.getPassword().trim()));
         }
 
-        User updatedUser =
-                userRepository.save(user);
-
-        return convertToProfileResponse(
-                updatedUser
-        );
+        return convertToProfileResponse(userRepository.save(user));
     }
 
-    // =========================================================
-    // ADMIN - GET ALL USERS
-    // =========================================================
+    @Override
+    @Transactional
+    public UserProfileResponse updateProfileImage(Integer userId, String imageUrl) {
+        User user = getAuthenticatedUser();
+        if (!user.getUserId().equals(userId)) {
+            throw new ForbiddenException("You can only update your own profile picture.");
+        }
+        user.setProfileImageUrl(imageUrl);
+        return convertToProfileResponse(userRepository.save(user));
+    }
 
     @Override
-    public UserPageResponse getAllUsers(
-            int page,
-            int size) {
+    public UserPageResponse getAllUsers(int page, int size) {
+        return getUsersByRole(null, page, size);
+    }
 
-        /*
-         * Protect against invalid page.
-         */
-        if (page < 0) {
-            page = 0;
-        }
+    @Override
+    public UserPageResponse getUsersByRole(Role role, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        /*
-         * Protect against invalid size.
-         */
-        if (size <= 0) {
-            size = 10;
-        }
+        Page<User> userPage = role != null
+                ? userRepository.findByRole(role, pageable)
+                : userRepository.findAll(pageable);
 
-        /*
-         * Maximum page size.
-         */
-        if (size > 100) {
-            size = 100;
-        }
+        List<UserAdminResponse> users = userPage.getContent().stream()
+                .map(this::convertToAdminResponse)
+                .toList();
 
-        Pageable pageable =
-                PageRequest.of(
-                        page,
-                        size
-                );
-
-        Page<User> userPage =
-                userRepository.findAll(
-                        pageable
-                );
-
-        /*
-         * Convert User entity to
-         * UserAdminResponse DTO.
-         *
-         * Password is NOT returned.
-         */
-        List<UserAdminResponse> users =
-                userPage
-                        .getContent()
-                        .stream()
-                        .map(
-                                user ->
-                                        new UserAdminResponse(
-                                                user.getUserId(),
-                                                user.getName(),
-                                                user.getEmail(),
-                                                user.getMobile(),
-                                                user.getGender(),
-                                                user.getAddress(),
-                                                user.getCreatedAt()
-                                        )
-                        )
-                        .toList();
-
-        /*
-         * Return pagination information.
-         */
         return new UserPageResponse(
                 users,
                 userPage.getNumber(),
@@ -435,91 +315,51 @@ public class UserServiceImpl implements UserService {
         );
     }
 
-    // =========================================================
-    // ADMIN - DELETE USER
-    // =========================================================
+    @Override
+    @Transactional
+    public void toggleUserActive(Integer userId, boolean active) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+        user.setActive(active);
+        userRepository.save(user);
+    }
 
     @Override
-    public void deleteUser(
-            Integer userId) {
-
+    @Transactional
+    public void deleteUser(Integer userId) {
         if (!userRepository.existsById(userId)) {
-
-            throw new UserNotFoundException(
-                    "User not found"
-            );
+            throw new UserNotFoundException("User not found");
         }
-
         userRepository.deleteById(userId);
     }
 
-    // =========================================================
-    // GET AUTHENTICATED USER
-    // =========================================================
-
     private User getAuthenticatedUser() {
-
-        Authentication authentication =
-                SecurityContextHolder
-                        .getContext()
-                        .getAuthentication();
-
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || authentication.getName() == null
-                || authentication.getName().isBlank()) {
-
-            throw new UserNotFoundException(
-                    "User not authenticated"
-            );
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null) {
+            throw new UserNotFoundException("User not authenticated");
         }
-
         Integer userId;
-
         try {
-
-            userId =
-                    Integer.valueOf(
-                            authentication.getName()
-                    );
-
+            userId = Integer.valueOf(authentication.getName());
         } catch (NumberFormatException ex) {
-
-            throw new UserNotFoundException(
-                    "Invalid authenticated user"
-            );
+            throw new UserNotFoundException("Invalid authenticated user");
         }
-
-        return userRepository
-                .findById(userId)
-                .orElseThrow(
-                        () ->
-                                new UserNotFoundException(
-                                        "User not found"
-                                )
-                );
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
     }
 
-    // =========================================================
-    // FORGOT PASSWORD (SUPPORTS BOTH USER & ADMIN VIA REAL EMAIL)
-    // =========================================================
-
     @Override
-    public Map<String, Object> forgotPassword(
-            ForgotPasswordRequest request) {
-
+    @Transactional
+    public Map<String, Object> forgotPassword(ForgotPasswordRequest request) {
         String rawInput = request.getEmail() != null ? request.getEmail().trim() : "";
         String email = rawInput.toLowerCase();
-
         if (email.isBlank()) {
             throw new InvalidCredentialsException("Please provide a registered email address.");
         }
 
-        // Generate 6-digit secure verification token
-        String resetToken = String.format("%06d", new java.util.Random().nextInt(900000) + 100000);
-        Timestamp expiry = new Timestamp(System.currentTimeMillis() + 15 * 60 * 1000); // 15 minutes
+        String resetToken = String.format("%06d", SECURE_RANDOM.nextInt(900000) + 100000);
+        Timestamp expiry = new Timestamp(System.currentTimeMillis() + 15 * 60 * 1000L);
 
-        // 1. Check in User Repository
         User user = userRepository.findByEmail(email)
                 .or(() -> userRepository.findByEmail(rawInput))
                 .orElse(null);
@@ -528,17 +368,14 @@ public class UserServiceImpl implements UserService {
             user.setResetToken(resetToken);
             user.setResetTokenExpiry(expiry);
             userRepository.save(user);
-
             emailService.sendOtpEmail(user.getEmail(), user.getName(), resetToken);
-
             return Map.of(
                     "success", true,
-                    "message", "A 6-digit verification code has been dispatched to your email address (" + user.getEmail() + ").",
+                    "message", "A 6-digit verification code has been dispatched to your email address.",
                     "email", user.getEmail()
             );
         }
 
-        // 2. Check in Admin Repository
         Admin admin = adminRepository.findByEmail(email)
                 .or(() -> adminRepository.findByEmail(rawInput))
                 .orElse(null);
@@ -547,48 +384,35 @@ public class UserServiceImpl implements UserService {
             admin.setResetToken(resetToken);
             admin.setResetTokenExpiry(expiry);
             adminRepository.save(admin);
-
             emailService.sendOtpEmail(admin.getEmail(), "Admin", resetToken);
-
             return Map.of(
                     "success", true,
-                    "message", "A 6-digit verification code has been dispatched to your email address (" + admin.getEmail() + ").",
+                    "message", "A 6-digit verification code has been dispatched to your email address.",
                     "email", admin.getEmail()
             );
         }
 
-        // 3. No account found
-        throw new UserNotFoundException("No account found with email address: " + rawInput);
+        throw new UserNotFoundException("No account found with that email address.");
     }
 
-    // =========================================================
-    // RESET PASSWORD (SUPPORTS BOTH USER & ADMIN)
-    // =========================================================
-
     @Override
-    public void resetPassword(
-            ResetPasswordRequest request) {
-
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
         String token = request.getToken() != null ? request.getToken().trim() : "";
         if (token.isBlank()) {
             throw new InvalidCredentialsException("Verification code is required.");
         }
-
         String rawEmail = request.getEmail() != null ? request.getEmail().trim() : "";
         String newPassword = request.getNewPassword() != null ? request.getNewPassword().trim() : "";
-
         if (newPassword.length() < 6) {
             throw new InvalidCredentialsException("Password must be at least 6 characters long.");
         }
 
-        // 1. Try finding User by reset token
         User user = userRepository.findByResetToken(token).orElse(null);
-
         if (user != null) {
             if (!rawEmail.isBlank() && !user.getEmail().equalsIgnoreCase(rawEmail)) {
                 throw new InvalidCredentialsException("Verification code does not match the provided email.");
             }
-
             if (user.getResetTokenExpiry() == null
                     || user.getResetTokenExpiry().before(new Timestamp(System.currentTimeMillis()))) {
                 user.setResetToken(null);
@@ -596,7 +420,6 @@ public class UserServiceImpl implements UserService {
                 userRepository.save(user);
                 throw new InvalidCredentialsException("Verification code has expired. Please request a new code.");
             }
-
             user.setPassword(passwordEncoder.encode(newPassword));
             user.setResetToken(null);
             user.setResetTokenExpiry(null);
@@ -604,14 +427,11 @@ public class UserServiceImpl implements UserService {
             return;
         }
 
-        // 2. Try finding Admin by reset token
         Admin admin = adminRepository.findByResetToken(token).orElse(null);
-
         if (admin != null) {
             if (!rawEmail.isBlank() && !admin.getEmail().equalsIgnoreCase(rawEmail)) {
                 throw new InvalidCredentialsException("Verification code does not match the provided email.");
             }
-
             if (admin.getResetTokenExpiry() == null
                     || admin.getResetTokenExpiry().before(new Timestamp(System.currentTimeMillis()))) {
                 admin.setResetToken(null);
@@ -619,7 +439,6 @@ public class UserServiceImpl implements UserService {
                 adminRepository.save(admin);
                 throw new InvalidCredentialsException("Verification code has expired. Please request a new code.");
             }
-
             admin.setPassword(passwordEncoder.encode(newPassword));
             admin.setResetToken(null);
             admin.setResetTokenExpiry(null);
@@ -627,18 +446,28 @@ public class UserServiceImpl implements UserService {
             return;
         }
 
-        // 3. Invalid token
-        throw new InvalidCredentialsException("Invalid or expired verification code. Please check your email or request a new code.");
+        throw new InvalidCredentialsException("Invalid or expired verification code.");
     }
 
-    // =========================================================
-    // CONVERT USER -> PROFILE RESPONSE
-    // =========================================================
+    private UserAdminResponse convertToAdminResponse(User user) {
+        UserAdminResponse dto = new UserAdminResponse(
+                user.getUserId(),
+                user.getName(),
+                user.getEmail(),
+                user.getMobile(),
+                user.getGender(),
+                user.getAddress(),
+                user.getCreatedAt()
+        );
+        dto.setRole(user.getRole().name());
+        dto.setActive(user.isActive());
+        dto.setOrganizationName(user.getOrganizationName());
+        dto.setLastLoginAt(user.getLastLoginAt());
+        return dto;
+    }
 
-    private UserProfileResponse convertToProfileResponse(
-            User user) {
-
-        return new UserProfileResponse(
+    private UserProfileResponse convertToProfileResponse(User user) {
+        UserProfileResponse dto = new UserProfileResponse(
                 user.getUserId(),
                 user.getName(),
                 user.getEmail(),
@@ -646,5 +475,17 @@ public class UserServiceImpl implements UserService {
                 user.getGender(),
                 user.getAddress()
         );
+        dto.setRole(user.getRole().name());
+        dto.setActive(user.isActive());
+        dto.setProfileImageUrl(user.getProfileImageUrl());
+        dto.setAuthProvider(user.getAuthProvider());
+        dto.setBio(user.getBio());
+        dto.setOrganizationName(user.getOrganizationName());
+        dto.setPreferredCategory(user.getPreferredCategory());
+        dto.setPreferredSeason(user.getPreferredSeason());
+        dto.setPreferredBudget(user.getPreferredBudget());
+        dto.setPreferredLocation(user.getPreferredLocation());
+        dto.setPreferredDurationDays(user.getPreferredDurationDays());
+        return dto;
     }
 }

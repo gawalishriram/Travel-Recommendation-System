@@ -11,23 +11,18 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
-
-// =========================================================
-// REVIEW — One user, one review per destination.
-// Stores individual star rating (1-5) + comment text.
-// The Destination.rating field is recomputed as an average
-// every time a review is added or updated.
-// =========================================================
 
 @Entity
 @Table(
     name = "reviews",
-    uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"user_id", "destination_id"})
+    indexes = {
+        @Index(name = "idx_rev_dest", columnList = "destination_id"),
+        @Index(name = "idx_rev_pkg", columnList = "package_id"),
+        @Index(name = "idx_rev_booking", columnList = "booking_id", unique = true)
     }
 )
 public class Review {
@@ -45,7 +40,14 @@ public class Review {
     @JoinColumn(name = "destination_id", nullable = false)
     private Destination destination;
 
-    // 1 to 5
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "package_id")
+    private TravelPackage travelPackage;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_id", unique = true)
+    private Booking booking;
+
     @Column(name = "rating", nullable = false)
     private Integer rating;
 
@@ -60,10 +62,6 @@ public class Review {
     @Column(name = "updated_at")
     private Timestamp updatedAt;
 
-    // =====================================================
-    // CONSTRUCTORS
-    // =====================================================
-
     public Review() {
     }
 
@@ -73,10 +71,6 @@ public class Review {
         this.rating = rating;
         this.comment = comment;
     }
-
-    // =====================================================
-    // GETTERS & SETTERS
-    // =====================================================
 
     public Integer getReviewId() {
         return reviewId;
@@ -100,6 +94,22 @@ public class Review {
 
     public void setDestination(Destination destination) {
         this.destination = destination;
+    }
+
+    public TravelPackage getTravelPackage() {
+        return travelPackage;
+    }
+
+    public void setTravelPackage(TravelPackage travelPackage) {
+        this.travelPackage = travelPackage;
+    }
+
+    public Booking getBooking() {
+        return booking;
+    }
+
+    public void setBooking(Booking booking) {
+        this.booking = booking;
     }
 
     public Integer getRating() {

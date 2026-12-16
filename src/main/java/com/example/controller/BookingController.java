@@ -1,6 +1,7 @@
 package com.example.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,16 +38,23 @@ public class BookingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(booking);
     }
 
-    @GetMapping({"", "/my"})
+    @GetMapping({"", "/my", "/my-bookings"})
     public ResponseEntity<List<BookingDTO>> getMyBookings() {
         Integer userId = getCurrentUserId();
         return ResponseEntity.ok(bookingService.getUserBookings(userId));
     }
 
+    @GetMapping("/{bookingId}")
+    public ResponseEntity<BookingDTO> getBookingById(@PathVariable Integer bookingId) {
+        return ResponseEntity.ok(bookingService.getBookingById(bookingId, getCurrentUserId(), isAdmin()));
+    }
+
     @PutMapping({"/cancel/{bookingId}", "/{bookingId}/cancel"})
-    public ResponseEntity<BookingDTO> cancelBooking(@PathVariable Integer bookingId) {
-        Integer userId = getCurrentUserId();
-        return ResponseEntity.ok(bookingService.cancelBooking(userId, bookingId));
+    public ResponseEntity<BookingDTO> cancelBooking(
+            @PathVariable Integer bookingId,
+            @RequestBody(required = false) Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : null;
+        return ResponseEntity.ok(bookingService.cancelBooking(getCurrentUserId(), bookingId, reason, isAdmin()));
     }
 
     @GetMapping("/admin/all")
@@ -60,5 +68,11 @@ public class BookingController {
             throw new IllegalArgumentException("User not authenticated");
         }
         return Integer.valueOf(auth.getName());
+    }
+
+    private boolean isAdmin() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

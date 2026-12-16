@@ -3,14 +3,16 @@ package com.example.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import com.example.enums.Role;
 import com.example.model.User;
 
 @Repository
-public interface UserRepository
-        extends JpaRepository<User, Integer> {
+public interface UserRepository extends JpaRepository<User, Integer> {
 
     boolean existsByEmail(String email);
 
@@ -18,17 +20,19 @@ public interface UserRepository
 
     Optional<User> findByEmail(String email);
 
-    boolean existsByEmailAndUserIdNot(
-            String email,
-            Integer userId
-    );
+    Optional<User> findByGoogleId(String googleId);
 
-    boolean existsByMobileAndUserIdNot(
-            String mobile,
-            Integer userId
-    );
+    boolean existsByEmailAndUserIdNot(String email, Integer userId);
+
+    boolean existsByMobileAndUserIdNot(String mobile, Integer userId);
 
     long countByGenderIgnoreCase(String gender);
+
+    long countByRole(Role role);
+
+    Page<User> findByRole(Role role, Pageable pageable);
+
+    List<User> findByRoleOrderByCreatedAtDesc(Role role);
 
     List<User> findByLastLoginAtIsNotNullOrderByLastLoginAtDesc();
 

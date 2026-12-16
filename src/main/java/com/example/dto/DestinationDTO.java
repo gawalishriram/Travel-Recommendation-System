@@ -1,7 +1,12 @@
 package com.example.dto;
 
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.util.List;
+
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -11,25 +16,16 @@ public class DestinationDTO {
     private Integer destinationId;
 
     @NotBlank(message = "Destination name is required")
-    @Size(
-        max = 100,
-        message = "Destination name must not exceed 100 characters"
-    )
+    @Size(max = 120, message = "Destination name must not exceed 120 characters")
     private String name;
 
     @NotBlank(message = "Description is required")
-    @Size(
-        max = 2000,
-        message = "Description must not exceed 2000 characters"
-    )
+    @Size(max = 4000, message = "Description must not exceed 4000 characters")
     private String description;
 
     @NotNull(message = "Budget is required")
-    @DecimalMin(
-        value = "0.0",
-        message = "Budget cannot be negative"
-    )
-    private Double budget;
+    @DecimalMin(value = "0.0", message = "Budget cannot be negative")
+    private BigDecimal budget;
 
     @NotBlank(message = "Season is required")
     private String season;
@@ -37,44 +33,49 @@ public class DestinationDTO {
     @NotBlank(message = "Category is required")
     private String category;
 
-    @DecimalMin(
-        value = "0.0",
-        message = "Rating cannot be less than 0"
-    )
-    @DecimalMax(
-        value = "5.0",
-        message = "Rating cannot be greater than 5"
-    )
+    @DecimalMin(value = "0.0", message = "Rating cannot be less than 0")
+    @DecimalMax(value = "5.0", message = "Rating cannot be greater than 5")
     private Double rating;
 
     private String imageUrl;
-
-    // =====================================================
-    // RICH DETAIL FIELDS
-    // =====================================================
-
     private String location;
+    private String country;
+    private String state;
+    private String city;
+    private Double latitude;
+    private Double longitude;
+
+    @Min(value = 1, message = "Duration must be at least 1 day")
+    private Integer typicalDurationDays;
 
     private String highlights;
-
+    private String nearbyAttractions;
     private String bestTimeToVisit;
 
-    // =====================================================
-    // COMPUTED REVIEW STATS (read-only)
-    // =====================================================
+    private String approvalStatus;
+    private String rejectionReason;
+    private Boolean active;
+    private Integer popularityScore;
+    private Integer createdByUserId;
+    private String createdByName;
+    private Boolean hasPendingUpdate;
+    private Timestamp createdAt;
+    private Timestamp updatedAt;
 
     private Integer reviewCount;
+    private List<DestinationImageDTO> images;
+    private List<String> imageUrls;
 
-    // =====================================================
-    // CONSTRUCTORS
-    // =====================================================
+    // Recommendation & discovery metadata
+    private Integer matchScore;
+    private String matchExplanation;
+    private Double distanceKm;
+    private BigDecimal estimatedTotalCost;
+    private List<TravelPackageDTO> matchingPackages;
+    private Timestamp viewedAt;
 
     public DestinationDTO() {
     }
-
-    // =====================================================
-    // GETTERS & SETTERS
-    // =====================================================
 
     public Integer getDestinationId() {
         return destinationId;
@@ -100,11 +101,11 @@ public class DestinationDTO {
         this.description = description;
     }
 
-    public Double getBudget() {
+    public BigDecimal getBudget() {
         return budget;
     }
 
-    public void setBudget(Double budget) {
+    public void setBudget(BigDecimal budget) {
         this.budget = budget;
     }
 
@@ -148,12 +149,68 @@ public class DestinationDTO {
         this.location = location;
     }
 
+    public String getCountry() {
+        return country;
+    }
+
+    public void setCountry(String country) {
+        this.country = country;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public void setState(String state) {
+        this.state = state;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public void setCity(String city) {
+        this.city = city;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
+    }
+
+    public Integer getTypicalDurationDays() {
+        return typicalDurationDays;
+    }
+
+    public void setTypicalDurationDays(Integer typicalDurationDays) {
+        this.typicalDurationDays = typicalDurationDays;
+    }
+
     public String getHighlights() {
         return highlights;
     }
 
     public void setHighlights(String highlights) {
         this.highlights = highlights;
+    }
+
+    public String getNearbyAttractions() {
+        return nearbyAttractions;
+    }
+
+    public void setNearbyAttractions(String nearbyAttractions) {
+        this.nearbyAttractions = nearbyAttractions;
     }
 
     public String getBestTimeToVisit() {
@@ -164,11 +221,147 @@ public class DestinationDTO {
         this.bestTimeToVisit = bestTimeToVisit;
     }
 
+    public String getApprovalStatus() {
+        return approvalStatus;
+    }
+
+    public void setApprovalStatus(String approvalStatus) {
+        this.approvalStatus = approvalStatus;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
+    }
+
+    public Boolean getActive() {
+        return active;
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active;
+    }
+
+    public Integer getPopularityScore() {
+        return popularityScore;
+    }
+
+    public void setPopularityScore(Integer popularityScore) {
+        this.popularityScore = popularityScore;
+    }
+
+    public Integer getCreatedByUserId() {
+        return createdByUserId;
+    }
+
+    public void setCreatedByUserId(Integer createdByUserId) {
+        this.createdByUserId = createdByUserId;
+    }
+
+    public String getCreatedByName() {
+        return createdByName;
+    }
+
+    public void setCreatedByName(String createdByName) {
+        this.createdByName = createdByName;
+    }
+
+    public Boolean getHasPendingUpdate() {
+        return hasPendingUpdate;
+    }
+
+    public void setHasPendingUpdate(Boolean hasPendingUpdate) {
+        this.hasPendingUpdate = hasPendingUpdate;
+    }
+
+    public Timestamp getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Timestamp createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public Timestamp getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Timestamp updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
     public Integer getReviewCount() {
         return reviewCount;
     }
 
     public void setReviewCount(Integer reviewCount) {
         this.reviewCount = reviewCount;
+    }
+
+    public List<DestinationImageDTO> getImages() {
+        return images;
+    }
+
+    public void setImages(List<DestinationImageDTO> images) {
+        this.images = images;
+    }
+
+    public List<String> getImageUrls() {
+        return imageUrls;
+    }
+
+    public void setImageUrls(List<String> imageUrls) {
+        this.imageUrls = imageUrls;
+    }
+
+    public Integer getMatchScore() {
+        return matchScore;
+    }
+
+    public void setMatchScore(Integer matchScore) {
+        this.matchScore = matchScore;
+    }
+
+    public String getMatchExplanation() {
+        return matchExplanation;
+    }
+
+    public void setMatchExplanation(String matchExplanation) {
+        this.matchExplanation = matchExplanation;
+    }
+
+    public Double getDistanceKm() {
+        return distanceKm;
+    }
+
+    public void setDistanceKm(Double distanceKm) {
+        this.distanceKm = distanceKm;
+    }
+
+    public BigDecimal getEstimatedTotalCost() {
+        return estimatedTotalCost;
+    }
+
+    public void setEstimatedTotalCost(BigDecimal estimatedTotalCost) {
+        this.estimatedTotalCost = estimatedTotalCost;
+    }
+
+    public List<TravelPackageDTO> getMatchingPackages() {
+        return matchingPackages;
+    }
+
+    public void setMatchingPackages(List<TravelPackageDTO> matchingPackages) {
+        this.matchingPackages = matchingPackages;
+    }
+
+    public Timestamp getViewedAt() {
+        return viewedAt;
+    }
+
+    public void setViewedAt(Timestamp viewedAt) {
+        this.viewedAt = viewedAt;
     }
 }

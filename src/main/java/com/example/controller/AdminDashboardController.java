@@ -14,23 +14,12 @@ public class AdminDashboardController {
 
     private final AdminDashboardService dashboardService;
 
-
-    public AdminDashboardController(
-            AdminDashboardService dashboardService) {
-
-        this.dashboardService =
-                dashboardService;
+    public AdminDashboardController(AdminDashboardService dashboardService) {
+        this.dashboardService = dashboardService;
     }
 
-
-    @GetMapping("/summary")
-    public ResponseEntity<AdminDashboardResponse>
-            getDashboardSummary() {
-
-        AdminDashboardResponse response =
-                dashboardService
-                        .getDashboardSummary();
-
-        return ResponseEntity.ok(response);
+    @GetMapping({"", "/summary"})
+    public ResponseEntity<AdminDashboardResponse> getDashboardSummary() {
+        return ResponseEntity.ok(dashboardService.getDashboardSummary());
     }
 }

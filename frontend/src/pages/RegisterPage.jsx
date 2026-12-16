@@ -1,7 +1,9 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { apiRequest } from '../api/client';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { authService } from '../services/authService';
+import { useAuth } from '../context/AuthContext';
 import AlertBanner from '../components/AlertBanner';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import '../styles/auth.css';
 
 const DISPOSABLE_EMAIL_DOMAINS = [
@@ -16,29 +18,27 @@ function validateGenuineEmail(email) {
   if (!email) return { valid: false, reason: 'Email is required.' };
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
   if (!emailRegex.test(email)) {
-    return { valid: false, reason: 'Please enter a valid email format (e.g. yourname@gmail.com).' };
+    return { valid: false, reason: 'Please enter a valid email format.' };
   }
   const [localPart, domainRaw] = email.split('@');
   const domain = domainRaw.toLowerCase();
   if (localPart.length < 2) {
-    return { valid: false, reason: 'Email prefix is too short. Please provide a genuine email.' };
+    return { valid: false, reason: 'Email prefix is too short.' };
   }
   if (DISPOSABLE_EMAIL_DOMAINS.includes(domain)) {
-    return {
-      valid: false,
-      reason: 'Disposable or temporary email services are not accepted. Please use a genuine email.',
-    };
-  }
-  const domainParts = domain.split('.');
-  const tld = domainParts[domainParts.length - 1];
-  if (tld.length < 2 || /^\d+$/.test(tld)) {
-    return { valid: false, reason: 'Please enter a genuine email domain with a valid extension.' };
+    return { valid: false, reason: 'Disposable email services are not allowed.' };
   }
   return { valid: true };
 }
 
 export default function RegisterPage() {
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { loginUserSession, loginContributorSession } = useAuth();
+  const initialRole =
+    (searchParams.get('role') || '').toUpperCase() === 'CONTRIBUTOR' ? 'CONTRIBUTOR' : 'USER';
+
+  const [accountRole, setAccountRole] = useState(initialRole);
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -47,11 +47,19 @@ export default function RegisterPage() {
     password: '',
     confirmPassword: '',
     address: '',
+    organizationName: '',
+    bio: '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState(null);
+
+  useEffect(() => {
+    const param = (searchParams.get('role') || '').toUpperCase();
+    if (param === 'CONTRIBUTOR') setAccountRole('CONTRIBUTOR');
+    else if (param === 'USER') setAccountRole('USER');
+  }, [searchParams]);
 
   const handleChange = (field) => (e) => {
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -68,15 +76,13 @@ export default function RegisterPage() {
       setAlert({ type: 'danger', text: 'Name must contain at least 3 characters.' });
       return;
     }
-
     const emailCheck = validateGenuineEmail(email);
     if (!emailCheck.valid) {
       setAlert({ type: 'danger', text: emailCheck.reason });
       return;
     }
-
     if (!/^[6-9]\d{9}$/.test(mobile)) {
-      setAlert({ type: 'danger', text: 'Enter a valid 10-digit mobile number.' });
+      setAlert({ type: 'danger', text: 'Enter a valid 10-digit Indian mobile number.' });
       return;
     }
     if (!form.gender) {
@@ -92,7 +98,7 @@ export default function RegisterPage() {
       return;
     }
     if (!address) {
-      setAlert({ type: 'danger', text: 'Please enter your address.' });
+      setAlert({ type: 'danger', text: 'Address is required.' });
       return;
     }
 
@@ -100,22 +106,31 @@ export default function RegisterPage() {
     setAlert(null);
 
     try {
-      const data = await apiRequest('/users/register', {
-        method: 'POST',
-        body: {
-          name,
-          email,
-          mobile,
-          gender: form.gender,
-          password: form.password,
-          address,
-        },
-      });
+      const body = {
+        name,
+        email,
+        mobile,
+        gender: form.gender,
+        password: form.password,
+        address,
+        ...(accountRole === 'CONTRIBUTOR'
+          ? {
+              organizationName: form.organizationName.trim() || undefined,
+              bio: form.bio.trim() || undefined,
+            }
+          : {}),
+      };
+
+      const data =
+        accountRole === 'CONTRIBUTOR'
+          ? await authService.registerContributor(body)
+          : await authService.registerTraveler(body);
       setAlert({
         type: 'success',
-        text: data?.message || 'User Registered Successfully! Redirecting to login...',
+        text: data?.message || 'Registration successful! Redirecting to login...',
       });
-      setTimeout(() => navigate('/login', { replace: true }), 1200);
+      const nextLogin = accountRole === 'CONTRIBUTOR' ? '/login?role=contributor' : '/login';
+      setTimeout(() => navigate(nextLogin, { replace: true }), 1100);
     } catch (err) {
       setAlert({
         type: 'danger',
@@ -130,20 +145,50 @@ export default function RegisterPage() {
     <div className="register-bg-wrapper">
       <div className="register-glass-box">
         <div className="register-logo-circle">
-          <i className="fa-solid fa-user-plus" />
+          <i className={`fa-solid ${accountRole === 'CONTRIBUTOR' ? 'fa-compass-drafting' : 'fa-user-plus'}`} />
         </div>
-        <h2 className="text-center fw-bold my-3">Create Your Travel Account</h2>
+        <h2 className="text-center fw-bold mt-3 mb-2">
+          {accountRole === 'CONTRIBUTOR' ? 'Become a Destination Contributor' : 'Create Traveler Account'}
+        </h2>
+        <p className="text-center text-muted small mb-3">
+          {accountRole === 'CONTRIBUTOR'
+            ? 'Submit destinations and craft curated packages for approval.'
+            : 'Discover destinations, save wishlists, and book verified packages.'}
+        </p>
+
+        <div className="role-switcher mb-3">
+          <button
+            type="button"
+            className={`role-switch-btn ${accountRole === 'USER' ? 'active' : ''}`}
+            onClick={() => {
+              setAccountRole('USER');
+              setAlert(null);
+            }}
+          >
+            <i className="fa-solid fa-user me-1" /> Traveler
+          </button>
+          <button
+            type="button"
+            className={`role-switch-btn ${accountRole === 'CONTRIBUTOR' ? 'active' : ''}`}
+            onClick={() => {
+              setAccountRole('CONTRIBUTOR');
+              setAlert(null);
+            }}
+          >
+            <i className="fa-solid fa-compass-drafting me-1" /> Destination Contributor
+          </button>
+        </div>
 
         <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
         <form onSubmit={handleSubmit}>
           <div className="row g-3">
             <div className="col-md-6">
-              <label className="form-label fw-semibold">Full Name</label>
+              <label className="form-label fw-semibold small">Full Name</label>
               <input
                 type="text"
-                className="form-control form-control-lg rounded-3"
-                placeholder="Enter Full Name"
+                className="form-control rounded-3"
+                placeholder="John Doe"
                 value={form.name}
                 onChange={handleChange('name')}
                 required
@@ -151,11 +196,11 @@ export default function RegisterPage() {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-semibold">Email</label>
+              <label className="form-label fw-semibold small">Email Address</label>
               <input
                 type="email"
-                className="form-control form-control-lg rounded-3"
-                placeholder="Enter Email"
+                className="form-control rounded-3"
+                placeholder="you@gmail.com"
                 value={form.email}
                 onChange={handleChange('email')}
                 required
@@ -163,12 +208,11 @@ export default function RegisterPage() {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-semibold">Mobile Number</label>
+              <label className="form-label fw-semibold small">Mobile Number</label>
               <input
-                type="text"
-                className="form-control form-control-lg rounded-3"
-                placeholder="Mobile Number"
-                maxLength={10}
+                type="tel"
+                className="form-control rounded-3"
+                placeholder="10-digit mobile"
                 value={form.mobile}
                 onChange={handleChange('mobile')}
                 required
@@ -176,14 +220,9 @@ export default function RegisterPage() {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-semibold">Gender</label>
-              <select
-                className="form-select form-select-lg rounded-3"
-                value={form.gender}
-                onChange={handleChange('gender')}
-                required
-              >
-                <option value="">Select Gender</option>
+              <label className="form-label fw-semibold small">Gender</label>
+              <select className="form-select rounded-3" value={form.gender} onChange={handleChange('gender')} required>
+                <option value="">Select gender</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
@@ -191,21 +230,20 @@ export default function RegisterPage() {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-semibold">Password</label>
+              <label className="form-label fw-semibold small">Password</label>
               <div className="input-group">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  className="form-control form-control-lg"
-                  placeholder="Create Password"
+                  className="form-control"
+                  placeholder="Min 6 characters"
                   value={form.password}
                   onChange={handleChange('password')}
                   required
                 />
                 <button
                   type="button"
-                  className="btn btn-light"
+                  className="btn btn-outline-secondary"
                   onClick={() => setShowPassword((v) => !v)}
-                  title="Show/Hide Password"
                 >
                   <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} />
                 </button>
@@ -213,21 +251,20 @@ export default function RegisterPage() {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-semibold">Confirm Password</label>
+              <label className="form-label fw-semibold small">Confirm Password</label>
               <div className="input-group">
                 <input
                   type={showConfirm ? 'text' : 'password'}
-                  className="form-control form-control-lg"
-                  placeholder="Confirm Password"
+                  className="form-control"
+                  placeholder="Re-enter password"
                   value={form.confirmPassword}
                   onChange={handleChange('confirmPassword')}
                   required
                 />
                 <button
                   type="button"
-                  className="btn btn-light"
+                  className="btn btn-outline-secondary"
                   onClick={() => setShowConfirm((v) => !v)}
-                  title="Show/Hide Password"
                 >
                   <i className={`fa-solid ${showConfirm ? 'fa-eye-slash' : 'fa-eye'}`} />
                 </button>
@@ -235,44 +272,86 @@ export default function RegisterPage() {
             </div>
 
             <div className="col-12">
-              <label className="form-label fw-semibold">Address</label>
-              <textarea
+              <label className="form-label fw-semibold small">Address</label>
+              <input
+                type="text"
                 className="form-control rounded-3"
-                rows={3}
-                placeholder="Enter Address"
+                placeholder="City, State"
                 value={form.address}
                 onChange={handleChange('address')}
                 required
               />
             </div>
-          </div>
 
-          <button
-            type="submit"
-            className="btn btn-success w-100 mt-4 py-3 rounded-pill fw-bold fs-5"
-            disabled={loading}
-          >
-            {loading ? (
+            {accountRole === 'CONTRIBUTOR' && (
               <>
-                <i className="fa-solid fa-spinner fa-spin me-2" /> Creating Account...
-              </>
-            ) : (
-              <>
-                <i className="fa-solid fa-paper-plane me-2" /> Create Account
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold small">Travel Agency / Brand (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-control rounded-3"
+                    placeholder="e.g. Himalayan Trails Co."
+                    value={form.organizationName}
+                    onChange={handleChange('organizationName')}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label fw-semibold small">Short Bio (Optional)</label>
+                  <input
+                    type="text"
+                    className="form-control rounded-3"
+                    placeholder="Destination specialist in..."
+                    value={form.bio}
+                    onChange={handleChange('bio')}
+                  />
+                </div>
               </>
             )}
+          </div>
+
+          <button type="submit" className="btn btn-auth-submit mt-4 w-100" disabled={loading}>
+            {loading
+              ? 'Creating account...'
+              : accountRole === 'CONTRIBUTOR'
+              ? 'Register as Contributor'
+              : 'Create Traveler Account'}
           </button>
         </form>
 
-        <div className="text-center mt-4">
-          Already have an account?{' '}
-          <Link to="/login" className="text-white fw-bold text-decoration-underline">
-            Login Here
+        {accountRole === 'USER' && (
+          <div className="mt-3">
+            <div className="d-flex align-items-center gap-2 my-3">
+              <hr className="flex-grow-1 m-0" />
+              <span className="small text-muted text-uppercase fw-semibold">or</span>
+              <hr className="flex-grow-1 m-0" />
+            </div>
+            <GoogleSignInButton
+              text="signup_with"
+              disabled={loading}
+              onSuccess={(data) => {
+                const resolvedRole = (data?.role || '').toUpperCase();
+                if (resolvedRole === 'ROLE_CONTRIBUTOR' || resolvedRole === 'CONTRIBUTOR') {
+                  loginContributorSession(data, data?.email || '');
+                  navigate('/contributor/dashboard', { replace: true });
+                } else {
+                  loginUserSession(data, data?.email || '');
+                  navigate('/dashboard', { replace: true });
+                }
+              }}
+              onError={(msg) => setAlert({ type: 'danger', text: msg || 'Google sign-up failed.' })}
+            />
+          </div>
+        )}
+
+        <div className="text-center mt-4 small">
+          <span className="text-muted">Already have an account? </span>
+          <Link to={accountRole === 'CONTRIBUTOR' ? '/login?role=contributor' : '/login'} className="fw-bold">
+            Sign In
           </Link>
         </div>
         <div className="text-center mt-2">
-          <Link to="/" className="text-white-50 text-decoration-none">
-            Back To Home
+          <Link to="/" className="small text-muted">
+            <i className="fa-solid fa-arrow-left me-1" /> Back to Home
           </Link>
         </div>
       </div>

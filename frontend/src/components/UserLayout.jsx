@@ -1,22 +1,18 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import Avatar from './Avatar';
+import MobileBottomNav from './MobileBottomNav';
+import NotificationBell from './NotificationBell';
 
 export default function UserLayout({
-  title = 'User Dashboard',
-  subtitle = 'Explore and book your next dream vacation',
+  title = 'Traveler Portal',
+  subtitle = 'Discover destinations, save wishlists, and manage your bookings',
   children,
 }) {
-  const { user, isUserAuthenticated, logoutUser } = useAuth();
+  const { user, logoutUser } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const userName = user?.name || 'Traveler';
-  const initials = (() => {
-    const parts = userName.trim().split(/\s+/);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return (parts[0]?.substring(0, 2) || 'U').toUpperCase();
-  })();
 
   const handleLogout = () => {
     logoutUser();
@@ -24,12 +20,12 @@ export default function UserLayout({
   };
 
   return (
-    <div>
+    <div className="has-mobile-bottom-nav">
       <aside className={`sidebar ${sidebarOpen ? 'active' : ''}`} id="userSidebar">
         <div className="logo justify-content-between">
-          <Link to="/" className="d-flex align-items-center gap-2 text-white text-decoration-none">
+          <Link to="/home" className="d-flex align-items-center gap-2 text-white text-decoration-none">
             <div className="logo-icon-box">
-              <i className="fa-solid fa-earth-americas" />
+              <i className="fa-solid fa-plane-departure" />
             </div>
             <h2>TravelAI</h2>
           </Link>
@@ -43,42 +39,50 @@ export default function UserLayout({
           </button>
         </div>
 
-        <NavLink to="/" end onClick={() => setSidebarOpen(false)}>
+        <NavLink to="/home" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-house" />
-          <span>Home Portal</span>
+          <span>Home</span>
         </NavLink>
 
         <NavLink to="/dashboard" onClick={() => setSidebarOpen(false)}>
-          <i className="fa-solid fa-gauge-high" />
-          <span>Dashboard</span>
+          <i className="fa-solid fa-gauge" />
+          <span>My Dashboard</span>
         </NavLink>
 
-        <NavLink to="/recommendations" onClick={() => setSidebarOpen(false)}>
+        <NavLink to="/destinations" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-compass" />
+          <span>Explore Destinations</span>
+        </NavLink>
+
+        <NavLink to="/packages" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-suitcase-rolling" />
+          <span>Travel Packages</span>
+        </NavLink>
+
+        <NavLink to="/trip-finder" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-wand-magic-sparkles" />
-          <span>AI Discover</span>
+          <span>Trip Finder</span>
         </NavLink>
 
-        <NavLink to="/favorites" onClick={() => setSidebarOpen(false)}>
+        <NavLink to="/wishlist" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-heart" />
-          <span>My Favorites</span>
+          <span>Wishlist</span>
         </NavLink>
 
-        <NavLink to="/booking" onClick={() => setSidebarOpen(false)}>
+        <NavLink to="/bookings" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-ticket" />
-          <span>My Bookings</span>
+          <span>Bookings &amp; Payments</span>
         </NavLink>
 
         <NavLink to="/profile" onClick={() => setSidebarOpen(false)}>
-          <i className="fa-solid fa-circle-user" />
+          <i className="fa-solid fa-user" />
           <span>My Profile</span>
         </NavLink>
 
-        {isUserAuthenticated && (
-          <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
-            <i className="fa-solid fa-right-from-bracket" />
-            <span>Logout</span>
-          </button>
-        )}
+        <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
+          <i className="fa-solid fa-right-from-bracket" />
+          <span>Logout</span>
+        </button>
       </aside>
 
       <div
@@ -98,90 +102,39 @@ export default function UserLayout({
               <i className="fa-solid fa-bars" />
             </button>
             <div>
-              <h3 className="mb-0 fw-bold fs-4 text-dark">{title}</h3>
-              <small className="text-muted">{subtitle}</small>
+              <h3 className="mb-0 fw-bold fs-5 text-dark">{title}</h3>
+              <small className="text-muted d-none d-sm-inline">{subtitle}</small>
             </div>
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            {isUserAuthenticated ? (
-              <>
-                <Link
-                  to="/"
-                  className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-none d-md-inline-flex align-items-center gap-1"
-                >
-                  <i className="fa-solid fa-house" />
-                  <span>Home</span>
-                </Link>
-
-                <Link
-                  to="/profile"
-                  className="text-decoration-none shadow-sm"
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '30px',
-                    padding: '6px 14px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                  }}
-                >
-                  <span
-                    className="d-inline-flex align-items-center justify-content-center text-white fw-bold"
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
-                      fontSize: '12px',
-                    }}
-                  >
-                    {initials}
-                  </span>
-                  <span className="fw-semibold text-dark" style={{ fontSize: '14px' }}>
-                    {userName}
-                  </span>
-                </Link>
-
-                <button
-                  type="button"
-                  className="btn btn-outline-danger btn-sm rounded-pill px-3 d-flex align-items-center gap-1"
-                  onClick={handleLogout}
-                >
-                  <i className="fa-solid fa-right-from-bracket" />
-                  <span className="d-none d-sm-inline">Logout</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/"
-                  className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-none d-md-inline-flex align-items-center gap-1"
-                >
-                  <i className="fa-solid fa-house" /> Home
-                </Link>
-                <Link to="/login" className="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold">
-                  <i className="fa-solid fa-right-to-bracket me-1" /> Login
-                </Link>
-                <Link to="/register" className="btn btn-primary btn-sm rounded-pill px-3 fw-bold">
-                  <i className="fa-solid fa-user-plus me-1" /> Register
-                </Link>
-              </>
-            )}
+            <NotificationBell token={user?.token} />
+            <Link
+              to="/"
+              className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-none d-md-inline-flex align-items-center"
+            >
+              <i className="fa-solid fa-globe me-1" /> Public Home
+            </Link>
+            <Link
+              to="/profile"
+              className="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-pill bg-light border text-dark text-decoration-none"
+            >
+              <Avatar name={user?.name || 'Traveler'} imageUrl={user?.profileImageUrl} size={28} />
+              <span className="small fw-semibold d-none d-sm-inline pe-1">
+                {user?.name || 'Traveler'}
+              </span>
+            </Link>
           </div>
         </header>
 
         <main className="dashboard-page">{children}</main>
 
         <footer className="admin-footer">
-          <h6 className="fw-bold text-dark mb-1">
-            <i className="fa-solid fa-earth-americas text-primary me-2" />
-            TravelAI — Smart Travel Recommendation Platform
-          </h6>
-          <p className="small mb-0">© 2026 TravelAI. Crafted for seamless travel discovery.</p>
+          <p className="small mb-0">© 2026 TravelAI — Intelligent Travel Discovery &amp; Booking Platform</p>
         </footer>
       </div>
+
+      <MobileBottomNav />
     </div>
   );
 }

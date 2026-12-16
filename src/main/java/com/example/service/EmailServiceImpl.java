@@ -18,88 +18,88 @@ public class EmailServiceImpl implements EmailService {
     @Autowired(required = false)
     private JavaMailSender mailSender;
 
-    @Value("${spring.mail.username:noreply@travelai.com}")
+    @Value("${spring.mail.username:}")
     private String senderEmail;
 
     @Override
     public void sendOtpEmail(String toEmail, String recipientName, String otpCode) {
         String cleanName = (recipientName != null && !recipientName.isBlank()) ? recipientName : "Valued Traveler";
+        String htmlContent = buildOtpHtmlContent(cleanName, otpCode);
+        sendHtmlEmail(toEmail, "TravelAI - Your Password Reset Verification Code", htmlContent);
+    }
 
-        try {
-            if (mailSender != null) {
-                MimeMessage message = mailSender.createMimeMessage();
-                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-
-                helper.setFrom(senderEmail, "TravelAI Security");
-                helper.setTo(toEmail);
-                helper.setSubject("TravelAI - Your Password Reset Verification Code: " + otpCode);
-
-                String htmlContent = buildOtpHtmlContent(cleanName, otpCode);
-                helper.setText(htmlContent, true);
-
-                mailSender.send(message);
-                logger.info("[EMAIL SENT SUCCESS] OTP verification email successfully sent to: {}", toEmail);
-            } else {
-                logger.warn("[EMAIL SENDER UNAVAILABLE] JavaMailSender is not configured. Falling back to console logging.");
-            }
-        } catch (Exception e) {
-            logger.error("[EMAIL SEND ERROR] Failed to send OTP email to: {}. Error: {}", toEmail, e.getMessage());
+    @Override
+    public void sendNotificationEmail(
+            String toEmail,
+            String recipientName,
+            String subject,
+            String title,
+            String bodyText) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
         }
+        String cleanName = (recipientName != null && !recipientName.isBlank()) ? recipientName : "Traveler";
+        String htmlContent = buildNotificationHtmlContent(cleanName, title, bodyText);
+        sendHtmlEmail(toEmail, subject, htmlContent);
+    }
 
-        // Always log for debugging / dev convenience
-        System.out.println("==================================================================");
-        System.out.println("[EMAIL NOTIFICATION DISPATCHED]");
-        System.out.println("TO: " + toEmail);
-        System.out.println("SUBJECT: TravelAI - Password Reset Verification Code");
-        System.out.println("VERIFICATION CODE: " + otpCode);
-        System.out.println("EXPIRY: 15 minutes");
-        System.out.println("==================================================================");
+    private void sendHtmlEmail(String toEmail, String subject, String htmlContent) {
+        if (mailSender == null || senderEmail == null || senderEmail.isBlank()) {
+            logger.debug("Email delivery skipped (SMTP credentials not configured) for recipient={}", toEmail);
+            return;
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(senderEmail, "TravelAI Platform");
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
+            helper.setText(htmlContent, true);
+            mailSender.send(message);
+            logger.info("Email sent successfully to={} subject={}", toEmail, subject);
+        } catch (Exception e) {
+            logger.warn("Failed to send email to={} subject={}: {}", toEmail, subject, e.getMessage());
+        }
+    }
+
+    private String escapeHtml(String input) {
+        if (input == null) return "";
+        return input
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 
     private String buildOtpHtmlContent(String name, String otp) {
-        return "<!DOCTYPE html>"
-                + "<html>"
-                + "<head>"
-                + "<meta charset='UTF-8'>"
-                + "<style>"
-                + "  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f9; margin: 0; padding: 20px; color: #333; }"
-                + "  .container { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.08); border: 1px solid #e9ecef; }"
-                + "  .header { background: linear-gradient(135deg, #0062ff 0%, #00c6ff 100%); padding: 32px 24px; text-align: center; color: #ffffff; }"
-                + "  .header h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }"
-                + "  .content { padding: 32px 28px; }"
-                + "  .greeting { font-size: 18px; font-weight: 600; color: #1e293b; margin-bottom: 12px; }"
-                + "  .message { font-size: 15px; line-height: 1.6; color: #475569; margin-bottom: 24px; }"
-                + "  .otp-box { background: #f0f7ff; border: 2px dashed #0062ff; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0; }"
-                + "  .otp-code { font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #0062ff; margin: 8px 0; font-family: 'Courier New', Courier, monospace; }"
-                + "  .otp-label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; font-weight: 600; }"
-                + "  .expiry-note { font-size: 13px; color: #ef4444; font-weight: 600; margin-top: 10px; }"
-                + "  .security-tip { background: #f8fafc; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 6px; font-size: 13px; color: #64748b; line-height: 1.5; margin-top: 20px; }"
-                + "  .footer { background: #f8fafc; padding: 20px; text-align: center; font-size: 12px; color: #94a3b8; border-top: 1px solid #e9ecef; }"
-                + "</style>"
-                + "</head>"
-                + "<body>"
-                + "  <div class='container'>"
-                + "    <div class='header'>"
-                + "      <h1>TravelAI</h1>"
-                + "      <p style='margin: 4px 0 0 0; opacity: 0.9; font-size: 14px;'>Smart Travel & Vacation Management</p>"
-                + "    </div>"
-                + "    <div class='content'>"
-                + "      <div class='greeting'>Hello " + name + ",</div>"
-                + "      <div class='message'>We received a request to reset the password for your TravelAI account. Please use the 6-digit verification code below to complete the verification process:</div>"
-                + "      <div class='otp-box'>"
-                + "        <div class='otp-label'>Your 6-Digit Verification Code</div>"
-                + "        <div class='otp-code'>" + otp + "</div>"
-                + "        <div class='expiry-note'>&#9201; Valid for 15 minutes only</div>"
-                + "      </div>"
-                + "      <div class='security-tip'>"
-                + "        <strong>Security Notice:</strong> If you did not request this verification code, please ignore this email or update your password immediately. Never share this code with anyone."
-                + "      </div>"
-                + "    </div>"
-                + "    <div class='footer'>"
-                + "      &copy; 2026 TravelAI Platform. All rights reserved.<br>This is an automated security notification."
-                + "    </div>"
-                + "  </div>"
-                + "</body>"
-                + "</html>";
+        return "<!DOCTYPE html><html><head><meta charset='UTF-8'></head>"
+                + "<body style='font-family:Segoe UI,sans-serif;background:#f4f6f9;padding:20px;color:#1e293b;'>"
+                + "<div style='max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;'>"
+                + "<div style='background:#0f172a;padding:28px 24px;text-align:center;color:#fff;'>"
+                + "<h1 style='margin:0;font-size:24px;'>TravelAI</h1>"
+                + "<p style='margin:4px 0 0;opacity:0.8;font-size:13px;'>Account Security</p></div>"
+                + "<div style='padding:28px;'>"
+                + "<p style='font-size:16px;font-weight:600;'>Hello " + escapeHtml(name) + ",</p>"
+                + "<p style='color:#475569;line-height:1.6;'>Use the verification code below to reset your password:</p>"
+                + "<div style='background:#f0f7ff;border:2px dashed #2563eb;border-radius:12px;padding:18px;text-align:center;margin:20px 0;'>"
+                + "<div style='font-size:32px;font-weight:800;letter-spacing:8px;color:#2563eb;'>" + escapeHtml(otp) + "</div>"
+                + "<div style='font-size:12px;color:#dc2626;margin-top:8px;'>Valid for 15 minutes</div></div>"
+                + "<p style='font-size:13px;color:#64748b;'>If you did not request this reset, please ignore this email.</p>"
+                + "</div></div></body></html>";
+    }
+
+    private String buildNotificationHtmlContent(String name, String title, String bodyText) {
+        return "<!DOCTYPE html><html><head><meta charset='UTF-8'></head>"
+                + "<body style='font-family:Segoe UI,sans-serif;background:#f4f6f9;padding:20px;color:#1e293b;'>"
+                + "<div style='max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;'>"
+                + "<div style='background:#0f172a;padding:24px;text-align:center;color:#fff;'>"
+                + "<h2 style='margin:0;'>TravelAI Platform</h2></div>"
+                + "<div style='padding:28px;'>"
+                + "<h3 style='margin-top:0;color:#0f172a;'>" + escapeHtml(title) + "</h3>"
+                + "<p style='color:#334155;'>Hello " + escapeHtml(name) + ",</p>"
+                + "<p style='color:#475569;line-height:1.6;'>" + escapeHtml(bodyText) + "</p>"
+                + "</div>"
+                + "<div style='background:#f8fafc;padding:16px;text-align:center;font-size:12px;color:#94a3b8;'>TravelAI Platform</div>"
+                + "</div></body></html>";
     }
 }

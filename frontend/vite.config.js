@@ -1,6 +1,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+function attachProxyErrorHandler(proxy) {
+  proxy.on('error', (_err, _req, res) => {
+    if (!res.headersSent) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+    }
+    res.end(
+      JSON.stringify({
+        success: false,
+        message: 'Backend server is unreachable on port 8080. Please start the Spring Boot server and try again.',
+      })
+    );
+  });
+}
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -10,6 +24,7 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/backend/, ''),
+        configure: attachProxyErrorHandler,
       },
     },
   },
@@ -20,6 +35,7 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/backend/, ''),
+        configure: attachProxyErrorHandler,
       },
     },
   },

@@ -1,32 +1,39 @@
 package com.example.dto;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Min;
 
 public class RecommendationRequest {
 
-    @NotNull(message = "Budget is required")
     @DecimalMin(value = "0.0", message = "Budget must be positive")
-    private Double budget;
+    private BigDecimal budget;
 
-    @NotBlank(message = "Season is required")
     private String season;
-
     private String travelType;
     private String category;
+    private String preferredLocation;
+    private String startingLocation;
 
-    // Optional free-text keyword (e.g. "beach", "Goa", "adventure")
+    @Min(value = 1, message = "Duration must be at least 1 day")
+    private Integer durationDays;
+
+    @Min(value = 1, message = "At least 1 traveler is required")
+    private Integer numberOfTravelers;
+
+    private List<String> interests;
     private String keyword;
 
     public RecommendationRequest() {
     }
 
-    public Double getBudget() {
+    public BigDecimal getBudget() {
         return budget;
     }
 
-    public void setBudget(Double budget) {
+    public void setBudget(BigDecimal budget) {
         this.budget = budget;
     }
 
@@ -56,6 +63,22 @@ public class RecommendationRequest {
         this.travelType = category;
     }
 
+    public String getPreferredLocation() {
+        return preferredLocation;
+    }
+
+    public void setPreferredLocation(String preferredLocation) {
+        this.preferredLocation = preferredLocation;
+    }
+
+    public Integer getDurationDays() {
+        return durationDays;
+    }
+
+    public void setDurationDays(Integer durationDays) {
+        this.durationDays = durationDays;
+    }
+
     public String getKeyword() {
         return keyword;
     }
@@ -63,4 +86,28 @@ public class RecommendationRequest {
     public void setKeyword(String keyword) {
         this.keyword = keyword;
     }
-}
+
+    public String getStartingLocation() {
+        return startingLocation;
+    }
+
+    public void setStartingLocation(String startingLocation) {
+        this.startingLocation = startingLocation;
+    }
+
+    public Integer getNumberOfTravelers() {
+        return numberOfTravelers;
+    }
+
+    public void setNumberOfTravelers(Integer numberOfTravelers) {
+        this.numberOfTravelers = numberOfTravelers;
+    }
+
+    public List<String> getInterests() {
+        return interests;
+    }
+
+    public void setInterests(List<String> interests) {
+        this.interests = interests;
+    }
+}

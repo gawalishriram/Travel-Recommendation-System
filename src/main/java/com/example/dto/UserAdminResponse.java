@@ -5,18 +5,16 @@ import java.sql.Timestamp;
 public class UserAdminResponse {
 
     private Integer userId;
-
     private String name;
-
     private String email;
-
     private String mobile;
-
     private String gender;
-
     private String address;
-
+    private String role;
+    private Boolean active;
+    private String organizationName;
     private Timestamp createdAt;
+    private Timestamp lastLoginAt;
 
     public UserAdminResponse() {
     }
@@ -29,7 +27,6 @@ public class UserAdminResponse {
             String gender,
             String address,
             Timestamp createdAt) {
-
         this.userId = userId;
         this.name = name;
         this.email = email;
@@ -87,11 +84,43 @@ public class UserAdminResponse {
         this.address = address;
     }
 
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
+    }
+
+    public Boolean getActive() {
+        return active;
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active;
+    }
+
+    public String getOrganizationName() {
+        return organizationName;
+    }
+
+    public void setOrganizationName(String organizationName) {
+        this.organizationName = organizationName;
+    }
+
     public Timestamp getCreatedAt() {
         return createdAt;
     }
 
     public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Timestamp getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setLastLoginAt(Timestamp lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
     }
 }

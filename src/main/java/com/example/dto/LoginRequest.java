@@ -10,13 +10,13 @@ public class LoginRequest {
     @NotBlank(message = "Password is required")
     private String password;
 
+    // Optional role hint from login tabs (USER, CONTRIBUTOR, ADMIN)
+    private String role;
+
     public LoginRequest() {
     }
 
-    public LoginRequest(
-            String email,
-            String password) {
-
+    public LoginRequest(String email, String password) {
         this.email = email;
         this.password = password;
     }
@@ -26,10 +26,7 @@ public class LoginRequest {
     }
 
     public void setEmail(String email) {
-        this.email =
-                email == null
-                        ? null
-                        : email.trim();
+        this.email = email == null ? null : email.trim();
     }
 
     public String getPassword() {
@@ -38,5 +35,13 @@ public class LoginRequest {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role == null ? null : role.trim().toUpperCase();
     }
 }

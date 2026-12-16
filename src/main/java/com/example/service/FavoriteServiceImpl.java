@@ -35,10 +35,10 @@ public class FavoriteServiceImpl implements FavoriteService {
     @Transactional
     public void addFavorite(Integer userId, Integer destinationId) {
         User user = userRepository.findById(userId)
-            .orElseThrow(() -> new UserNotFoundException("User not found"));
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
 
         Destination destination = destinationRepository.findById(destinationId)
-            .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
+                .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
 
         if (!favoriteRepository.existsByUserAndDestination(user, destination)) {
             Favorite favorite = new Favorite(user, destination);
@@ -54,8 +54,10 @@ public class FavoriteServiceImpl implements FavoriteService {
 
     @Override
     public List<FavoriteDTO> getUserFavorites(Integer userId) {
-        List<Favorite> favorites = favoriteRepository.findByUser_UserIdOrderByCreatedAtDesc(userId);
-        return favorites.stream().map(this::convertToDTO).toList();
+        return favoriteRepository.findByUser_UserIdOrderByCreatedAtDesc(userId)
+                .stream()
+                .map(this::convertToDTO)
+                .toList();
     }
 
     private FavoriteDTO convertToDTO(Favorite favorite) {
@@ -64,15 +66,13 @@ public class FavoriteServiceImpl implements FavoriteService {
         dto.setFavoriteId(favorite.getFavoriteId());
         dto.setDestinationId(d.getDestinationId());
         dto.setName(d.getName());
-        dto.setDestinationName(d.getName());
         dto.setDescription(d.getDescription());
         dto.setBudget(d.getBudget());
-        dto.setPrice(d.getBudget());
         dto.setSeason(d.getSeason());
         dto.setCategory(d.getCategory());
         dto.setRating(d.getRating());
+        dto.setLocation(d.getLocation());
         dto.setImageUrl(d.getImageUrl());
-        dto.setImage(d.getImageUrl());
         dto.setCreatedAt(favorite.getCreatedAt());
         return dto;
     }

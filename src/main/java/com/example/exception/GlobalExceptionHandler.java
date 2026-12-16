@@ -1,152 +1,76 @@
 package com.example.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import com.example.dto.ApiResponse;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // =========================================================
-    // INVALID LOGIN
-    // =========================================================
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(
-            InvalidCredentialsException.class
-    )
-    public ResponseEntity<ApiResponse>
-    handleInvalidCredentials(
-            InvalidCredentialsException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
-                .body(
-                        new ApiResponse(
-                                false,
-                                ex.getMessage()
-                        )
-                );
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ApiResponse(false, ex.getMessage()));
     }
 
-    // =========================================================
-    // USER NOT FOUND
-    // =========================================================
-
-    @ExceptionHandler(
-            UserNotFoundException.class
-    )
-    public ResponseEntity<ApiResponse>
-    handleUserNotFound(
-            UserNotFoundException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(
-                        new ApiResponse(
-                                false,
-                                ex.getMessage()
-                        )
-                );
+    @ExceptionHandler({ForbiddenException.class, AccessDeniedException.class})
+    public ResponseEntity<ApiResponse> handleForbidden(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiResponse(false, ex.getMessage()));
     }
 
-    // =========================================================
-    // USER ALREADY EXISTS
-    // =========================================================
-
-    @ExceptionHandler(
-            UserAlreadyExistsException.class
-    )
-    public ResponseEntity<ApiResponse>
-    handleUserAlreadyExists(
-            UserAlreadyExistsException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(
-                        new ApiResponse(
-                                false,
-                                ex.getMessage()
-                        )
-                );
+    @ExceptionHandler({
+            UserNotFoundException.class,
+            DestinationNotFoundException.class,
+            ResourceNotFoundException.class
+    })
+    public ResponseEntity<ApiResponse> handleNotFound(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiResponse(false, ex.getMessage()));
     }
 
-    // =========================================================
-    // DESTINATION NOT FOUND
-    // =========================================================
-
-    @ExceptionHandler(
-            DestinationNotFoundException.class
-    )
-    public ResponseEntity<ApiResponse>
-    handleDestinationNotFound(
-            DestinationNotFoundException ex) {
-
-        return ResponseEntity
-                .status(HttpStatus.NOT_FOUND)
-                .body(
-                        new ApiResponse(
-                                false,
-                                ex.getMessage()
-                        )
-                );
+    @ExceptionHandler({UserAlreadyExistsException.class, ConflictException.class})
+    public ResponseEntity<ApiResponse> handleConflict(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiResponse(false, ex.getMessage()));
     }
 
-    // =========================================================
-    // VALIDATION ERROR
-    // =========================================================
+    @ExceptionHandler({BadRequestException.class, IllegalArgumentException.class, IllegalStateException.class})
+    public ResponseEntity<ApiResponse> handleBadRequest(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ApiResponse(false, ex.getMessage()));
+    }
 
-    @ExceptionHandler(
-            MethodArgumentNotValidException.class
-    )
-    public ResponseEntity<ApiResponse>
-    handleValidation(
-            MethodArgumentNotValidException ex) {
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(new ApiResponse(false, "Uploaded file exceeds the maximum allowed size (5MB per file)."));
+    }
 
-        String message =
-                "Invalid request";
-
-        if (ex.getBindingResult()
-                .getFieldError() != null) {
-
-            message =
-                    ex.getBindingResult()
-                            .getFieldError()
-                            .getDefaultMessage();
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse> handleValidation(MethodArgumentNotValidException ex) {
+        String message = "Invalid request";
+        if (ex.getBindingResult().getFieldError() != null) {
+            message = ex.getBindingResult().getFieldError().getDefaultMessage();
         }
-
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(
-                        new ApiResponse(
-                                false,
-                                message
-                        )
-                );
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ApiResponse(false, message));
     }
-
-    // =========================================================
-    // ALL OTHER ERRORS
-    // =========================================================
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse>
-    handleException(Exception ex) {
-
-        ex.printStackTrace();
-
-        return ResponseEntity
-                .status(
-                        HttpStatus.INTERNAL_SERVER_ERROR
-                )
-                .body(
-                        new ApiResponse(
-                                false,
-                                "Something went wrong."
-                        )
-                );
+    public ResponseEntity<ApiResponse> handleException(Exception ex) {
+        log.error("Unhandled exception", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ApiResponse(false, "Something went wrong. Please try again later."));
     }
 }

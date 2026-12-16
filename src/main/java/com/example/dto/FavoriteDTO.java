@@ -1,5 +1,6 @@
 package com.example.dto;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 
 public class FavoriteDTO {
@@ -9,11 +10,12 @@ public class FavoriteDTO {
     private String name;
     private String destinationName;
     private String description;
-    private Double budget;
-    private Double price;
+    private BigDecimal budget;
+    private BigDecimal price;
     private String season;
     private String category;
     private Double rating;
+    private String location;
     private String imageUrl;
     private String image;
     private Timestamp createdAt;
@@ -63,20 +65,20 @@ public class FavoriteDTO {
         this.description = description;
     }
 
-    public Double getBudget() {
+    public BigDecimal getBudget() {
         return budget;
     }
 
-    public void setBudget(Double budget) {
+    public void setBudget(BigDecimal budget) {
         this.budget = budget;
         this.price = budget;
     }
 
-    public Double getPrice() {
+    public BigDecimal getPrice() {
         return price != null ? price : budget;
     }
 
-    public void setPrice(Double price) {
+    public void setPrice(BigDecimal price) {
         this.price = price;
         this.budget = price;
     }
@@ -103,6 +105,14 @@ public class FavoriteDTO {
 
     public void setRating(Double rating) {
         this.rating = rating;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
     }
 
     public String getImageUrl() {

@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
-import { apiRequest } from '../api/client';
+import { userService } from '../services/userService';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import UserLayout from '../components/UserLayout';
+import ContributorLayout from '../components/ContributorLayout';
+import AdminLayout from '../components/AdminLayout';
 import AlertBanner from '../components/AlertBanner';
+import Avatar from '../components/Avatar';
 
-export default function ProfilePage() {
-  const { user, updateUserSession, logoutUser } = useAuth();
+export default function ProfilePage({ mode = 'USER' }) {
+  const { user, contributor, admin, updateUserSession, updateContributorSession } = useAuth();
+  const { showToast } = useToast();
+
+  const isAdminMode = mode === 'ADMIN';
+  const isContributorMode = mode === 'CONTRIBUTOR';
+  const activeAuth = isAdminMode ? admin : isContributorMode ? contributor : user;
+  const userId = isContributorMode ? contributor?.userId : user?.userId;
+
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -13,23 +24,28 @@ export default function ProfilePage() {
     gender: 'Male',
     address: '',
     password: '',
-    confirmPassword: '',
+    bio: '',
+    organizationName: '',
+    preferredCategory: '',
+    preferredSeason: '',
+    preferredBudget: '',
+    preferredLocation: '',
+    preferredDurationDays: '',
+    profileImageUrl: '',
+    authProvider: 'LOCAL',
   });
-  const [showPass, setShowPass] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isAdminMode);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [alert, setAlert] = useState(null);
 
   useEffect(() => {
+    if (isAdminMode || !userId || !activeAuth?.token) return;
     let active = true;
-    async function loadProfile() {
-      if (!user?.userId) return;
-      setLoading(true);
-      try {
-        const data = await apiRequest(`/users/userProfile/${encodeURIComponent(user.userId)}`, {
-          token: user.token,
-        });
+    setLoading(true);
+    userService
+      .getProfile(userId, activeAuth.token)
+      .then((data) => {
         if (!active) return;
         setForm({
           name: data.name || '',
@@ -38,290 +54,277 @@ export default function ProfilePage() {
           gender: data.gender || 'Male',
           address: data.address || '',
           password: '',
-          confirmPassword: '',
+          bio: data.bio || '',
+          organizationName: data.organizationName || '',
+          preferredCategory: data.preferredCategory || '',
+          preferredSeason: data.preferredSeason || '',
+          preferredBudget: data.preferredBudget != null ? String(data.preferredBudget) : '',
+          preferredLocation: data.preferredLocation || '',
+          preferredDurationDays: data.preferredDurationDays != null ? String(data.preferredDurationDays) : '',
+          profileImageUrl: data.profileImageUrl || activeAuth?.profileImageUrl || '',
+          authProvider: data.authProvider || activeAuth?.authProvider || 'LOCAL',
         });
-        updateUserSession({ name: data.name || 'User', email: data.email || '' });
-      } catch (err) {
-        if (err.status === 401 || err.status === 403) {
-          logoutUser();
-          return;
-        }
-        if (active) {
-          setAlert({ type: 'danger', text: err.message || 'Unable to load profile.' });
-        }
-      } finally {
+      })
+      .catch((err) => {
+        if (active) setAlert({ type: 'danger', text: err.message || 'Unable to load profile.' });
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    }
-    loadProfile();
+      });
     return () => {
       active = false;
     };
-  }, [user?.userId, user?.token, updateUserSession, logoutUser]);
+  }, [isAdminMode, userId, activeAuth?.token]);
 
   const handleChange = (field) => (e) => {
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
   };
 
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingPhoto(true);
+    setAlert(null);
+    try {
+      const res = await userService.uploadProfileImage(userId, file, activeAuth.token);
+      const nextUrl = res?.imageUrl || res?.profile?.profileImageUrl || '';
+      setForm((prev) => ({ ...prev, profileImageUrl: nextUrl }));
+      if (isContributorMode) {
+        updateContributorSession({ profileImageUrl: nextUrl });
+      } else {
+        updateUserSession({ profileImageUrl: nextUrl });
+      }
+      showToast('Profile photo updated!', 'success');
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.message || 'Unable to upload profile image.' });
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setAlert(null);
-
-    const payload = {
-      name: form.name.trim(),
-      email: form.email.trim(),
-      mobile: form.mobile.trim(),
-      gender: form.gender,
-      address: form.address.trim(),
-    };
-
-    if (!payload.name || !payload.email || !payload.mobile || !payload.gender || !payload.address) {
-      setAlert({ type: 'danger', text: 'All profile fields are required.' });
+    if (form.mobile.trim() && !/^[6-9][0-9]{9}$/.test(form.mobile.trim())) {
+      setAlert({ type: 'danger', text: 'Mobile number must be a valid 10-digit Indian number.' });
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) {
-      setAlert({ type: 'danger', text: 'Please enter a valid email address.' });
-      return;
-    }
-    if (!/^[6-9]\d{9}$/.test(payload.mobile)) {
-      setAlert({ type: 'danger', text: 'Please enter a valid 10-digit mobile number.' });
-      return;
-    }
-    if (form.password && form.password.length < 6) {
-      setAlert({ type: 'danger', text: 'Password must be at least 6 characters long.' });
-      return;
-    }
-    if (form.password && form.password !== form.confirmPassword) {
-      setAlert({ type: 'danger', text: 'New password and confirm password do not match.' });
-      return;
-    }
-    if (form.password) {
-      payload.password = form.password;
-    }
-
     setSaving(true);
+    setAlert(null);
     try {
-      const data = await apiRequest(`/users/updateUser/${encodeURIComponent(user.userId)}`, {
-        method: 'PUT',
-        token: user.token,
-        body: payload,
-      });
-      updateUserSession({
-        name: data?.name || payload.name,
-        email: data?.email || payload.email,
-      });
-      setForm((prev) => ({ ...prev, password: '', confirmPassword: '' }));
-      setAlert({
-        type: 'success',
-        text: 'Profile updated successfully! All changes have been saved.',
-      });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) {
-      if (err.status === 401 || err.status === 403) {
-        logoutUser();
-        return;
+      const payload = {
+        name: form.name.trim(),
+        email: form.email.trim(),
+        mobile: form.mobile.trim(),
+        gender: form.gender,
+        address: form.address.trim(),
+        bio: form.bio.trim() || null,
+        organizationName: form.organizationName.trim() || null,
+        preferredCategory: form.preferredCategory || null,
+        preferredSeason: form.preferredSeason || null,
+        preferredBudget: form.preferredBudget ? Number(form.preferredBudget) : null,
+        preferredLocation: form.preferredLocation.trim() || null,
+        preferredDurationDays: form.preferredDurationDays ? Number(form.preferredDurationDays) : null,
+        ...(form.profileImageUrl ? { profileImageUrl: form.profileImageUrl } : {}),
+        ...(form.password.trim() ? { password: form.password.trim() } : {}),
+      };
+      const updated = await userService.updateProfile(userId, payload, activeAuth.token);
+      const nextAvatar = updated.profileImageUrl || form.profileImageUrl;
+      if (isContributorMode) {
+        updateContributorSession({ name: updated.name, email: updated.email, profileImageUrl: nextAvatar });
+      } else {
+        updateUserSession({ name: updated.name, email: updated.email, profileImageUrl: nextAvatar });
       }
-      setAlert({ type: 'danger', text: err.message || 'Profile update failed.' });
+      setForm((prev) => ({ ...prev, password: '' }));
+      showToast('Profile saved successfully!', 'success');
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.message || 'Update failed.' });
     } finally {
       setSaving(false);
     }
   };
 
-  const initials = (() => {
-    const parts = (form.name || user?.name || 'U').trim().split(/\s+/);
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return (parts[0]?.substring(0, 2) || 'U').toUpperCase();
-  })();
+  const Layout = isAdminMode ? AdminLayout : isContributorMode ? ContributorLayout : UserLayout;
+
+  if (isAdminMode) {
+    return (
+      <Layout title="Administrator Profile" subtitle="Account details & role permissions">
+        <div className="bg-white rounded-4 border p-4 shadow-sm" style={{ maxWidth: 640 }}>
+          <h5 className="fw-bold mb-3">Administrator Account</h5>
+          <div className="mb-2"><strong>Email:</strong> {admin?.email}</div>
+          <div className="mb-2"><strong>Role:</strong> {admin?.role || 'ROLE_ADMIN'}</div>
+          <p className="text-muted small mb-0 mt-3">
+            Administrator credentials are managed securely via backend configuration and password reset flows.
+          </p>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
-    <UserLayout
-      title="My Profile"
-      subtitle="Manage your personal account details and security"
-    >
-      {/* HERO */}
-      <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
-        <div className="d-flex flex-column flex-sm-row align-items-center gap-4 text-center text-sm-start">
-          <div
-            className="d-flex align-items-center justify-content-center text-white fw-bold"
-            style={{
-              width: 82,
-              height: 82,
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #2563eb, #60a5fa)',
-              fontSize: '1.8rem',
-              flexShrink: 0,
-            }}
-          >
-            {initials}
-          </div>
-          <div>
-            <div className="d-flex align-items-center gap-2 flex-wrap justify-content-center justify-content-sm-start mb-1">
-              <h3 className="fw-bold mb-0">{form.name || 'My Profile'}</h3>
-              <span className="badge bg-success-subtle text-success rounded-pill px-3 py-1">
-                <i className="fa-solid fa-circle-check me-1" /> Registered Traveler
-              </span>
-            </div>
-            <p className="text-muted mb-2">
-              {form.email || 'Manage your personal account details, preferences, and password'}
-            </p>
-            <div className="d-flex gap-2 flex-wrap justify-content-center justify-content-sm-start">
-              <span className="badge bg-light text-secondary border rounded-pill px-3 py-1">
-                <i className="fa-solid fa-shield-halved text-primary me-1" /> Secure JWT Session
-              </span>
-              <span className="badge bg-light text-secondary border rounded-pill px-3 py-1">
-                <i className="fa-solid fa-location-dot text-danger me-1" /> TravelAI Member
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
+    <Layout title="My Profile" subtitle="Manage personal details and travel preferences">
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-4" />
 
       {loading ? (
-        <div className="text-center py-5">
+        <div className="bg-white rounded-4 border p-5 text-center">
           <div className="spinner-border text-primary" />
-          <p className="mt-3 text-muted fw-semibold">Loading your profile...</p>
         </div>
       ) : (
-        <form onSubmit={handleSubmit}>
-          <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
-            <h5 className="fw-bold mb-4 pb-2 border-bottom">
-              <i className="fa-solid fa-id-card text-primary me-2" />
-              Personal Information
-            </h5>
-
-            <div className="row g-3">
-              <div className="col-md-6">
-                <label className="form-label fw-semibold small">Full Name</label>
-                <input
-                  type="text"
-                  className="form-control rounded-3"
-                  value={form.name}
-                  onChange={handleChange('name')}
-                  required
-                />
+        <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-4 shadow-sm" style={{ maxWidth: 820 }}>
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-4 mb-4 border-bottom">
+            <div className="d-flex align-items-center gap-3">
+              <Avatar
+                name={form.name || activeAuth?.name || 'User'}
+                imageUrl={form.profileImageUrl || activeAuth?.profileImageUrl || ''}
+                size={76}
+              />
+              <div>
+                <h5 className="fw-bold mb-1">{form.name || 'Your Profile'}</h5>
+                <div className="small text-muted mb-1">{form.email}</div>
+                <span className={`badge rounded-pill ${form.authProvider === 'GOOGLE' ? 'bg-primary-subtle text-primary' : 'bg-light text-secondary border'}`}>
+                  <i className={`fa-brands ${form.authProvider === 'GOOGLE' ? 'fa-google me-1' : ''}`} />
+                  {form.authProvider === 'GOOGLE' ? 'Google Account' : 'Email & Password Account'}
+                </span>
               </div>
+            </div>
+            <label className={`btn btn-outline-primary btn-sm rounded-pill px-3 ${uploadingPhoto ? 'disabled' : ''}`}>
+              <i className={`fa-solid ${uploadingPhoto ? 'fa-spinner fa-spin' : 'fa-camera'} me-2`} />
+              {uploadingPhoto ? 'Uploading...' : 'Upload Photo'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="d-none"
+                disabled={uploadingPhoto}
+                onChange={handlePhotoUpload}
+              />
+            </label>
+          </div>
 
-              <div className="col-md-6">
-                <label className="form-label fw-semibold small">Email Address</label>
-                <input
-                  type="email"
-                  className="form-control rounded-3"
-                  value={form.email}
-                  onChange={handleChange('email')}
-                  required
-                />
-              </div>
-
-              <div className="col-md-6">
-                <label className="form-label fw-semibold small">Mobile Number</label>
-                <input
-                  type="text"
-                  maxLength={10}
-                  className="form-control rounded-3"
-                  value={form.mobile}
-                  onChange={handleChange('mobile')}
-                  required
-                />
-              </div>
-
-              <div className="col-md-6">
-                <label className="form-label fw-semibold small">Gender</label>
-                <select
-                  className="form-select rounded-3"
-                  value={form.gender}
-                  onChange={handleChange('gender')}
-                  required
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-
-              <div className="col-12">
-                <label className="form-label fw-semibold small">Address</label>
-                <textarea
-                  rows={3}
-                  className="form-control rounded-3"
-                  value={form.address}
-                  onChange={handleChange('address')}
-                  required
-                />
-              </div>
+          <h5 className="fw-bold mb-3">Account Details</h5>
+          <div className="row g-3 mb-4">
+            <div className="col-md-6">
+              <label className="form-label small fw-semibold">Full Name</label>
+              <input type="text" className="form-control" value={form.name} onChange={handleChange('name')} required />
+            </div>
+            <div className="col-md-6">
+              <label className="form-label small fw-semibold">Email</label>
+              <input
+                type="email"
+                className="form-control"
+                value={form.email}
+                onChange={handleChange('email')}
+                disabled={form.authProvider === 'GOOGLE'}
+                required
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">
+                Mobile {form.authProvider === 'GOOGLE' ? '(Optional)' : ''}
+              </label>
+              <input
+                type="tel"
+                className="form-control"
+                placeholder="10-digit mobile number"
+                value={form.mobile}
+                onChange={handleChange('mobile')}
+                required={form.authProvider !== 'GOOGLE'}
+              />
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">Gender</label>
+              <select className="form-select" value={form.gender} onChange={handleChange('gender')}>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div className="col-md-4">
+              <label className="form-label small fw-semibold">New Password (Optional)</label>
+              <input
+                type="password"
+                className="form-control"
+                placeholder={form.authProvider === 'GOOGLE' ? 'Optional local password' : 'Leave blank to keep current'}
+                value={form.password}
+                onChange={handleChange('password')}
+              />
+            </div>
+            <div className="col-12">
+              <label className="form-label small fw-semibold">
+                Address {form.authProvider === 'GOOGLE' ? '(Optional)' : ''}
+              </label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="City, State"
+                value={form.address}
+                onChange={handleChange('address')}
+                required={form.authProvider !== 'GOOGLE'}
+              />
             </div>
           </div>
 
-          <div className="card border-0 shadow-sm rounded-4 p-4 mb-4">
-            <h5 className="fw-bold mb-2 pb-2 border-bottom">
-              <i className="fa-solid fa-lock text-primary me-2" />
-              Change Password (Optional)
-            </h5>
-            <p className="text-muted small mb-3">
-              Leave blank if you wish to keep your current password.
-            </p>
-
-            <div className="row g-3">
-              <div className="col-md-6">
-                <label className="form-label fw-semibold small">New Password</label>
-                <div className="input-group">
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    className="form-control"
-                    placeholder="Min 6 characters"
-                    value={form.password}
-                    onChange={handleChange('password')}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setShowPass((v) => !v)}
-                  >
-                    <i className={`fa-solid ${showPass ? 'fa-eye-slash' : 'fa-eye'}`} />
-                  </button>
+          {isContributorMode ? (
+            <>
+              <h5 className="fw-bold mb-3">Contributor Studio Details</h5>
+              <div className="row g-3 mb-4">
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">Organization / Brand Name</label>
+                  <input type="text" className="form-control" value={form.organizationName} onChange={handleChange('organizationName')} />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">Bio</label>
+                  <input type="text" className="form-control" value={form.bio} onChange={handleChange('bio')} />
                 </div>
               </div>
-
-              <div className="col-md-6">
-                <label className="form-label fw-semibold small">Confirm New Password</label>
-                <div className="input-group">
-                  <input
-                    type={showConfirm ? 'text' : 'password'}
-                    className="form-control"
-                    placeholder="Re-enter password"
-                    value={form.confirmPassword}
-                    onChange={handleChange('confirmPassword')}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setShowConfirm((v) => !v)}
-                  >
-                    <i className={`fa-solid ${showConfirm ? 'fa-eye-slash' : 'fa-eye'}`} />
-                  </button>
+            </>
+          ) : (
+            <>
+              <h5 className="fw-bold mb-3">Personalized Travel Preferences</h5>
+              <div className="row g-3 mb-4">
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Preferred Category</label>
+                  <select className="form-select" value={form.preferredCategory} onChange={handleChange('preferredCategory')}>
+                    <option value="">Any</option>
+                    <option value="Adventure">Adventure</option>
+                    <option value="Beach">Beach</option>
+                    <option value="Mountain">Mountain</option>
+                    <option value="Heritage">Heritage</option>
+                    <option value="Nature">Nature</option>
+                    <option value="City">City</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Preferred Season</label>
+                  <select className="form-select" value={form.preferredSeason} onChange={handleChange('preferredSeason')}>
+                    <option value="">Any</option>
+                    <option value="Summer">Summer</option>
+                    <option value="Winter">Winter</option>
+                    <option value="Monsoon">Monsoon</option>
+                    <option value="Spring">Spring</option>
+                    <option value="Autumn">Autumn</option>
+                  </select>
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Preferred Max Budget (₹)</label>
+                  <input type="number" className="form-control" value={form.preferredBudget} onChange={handleChange('preferredBudget')} />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">Preferred Region / State</label>
+                  <input type="text" className="form-control" placeholder="e.g. Kerala, Himachal" value={form.preferredLocation} onChange={handleChange('preferredLocation')} />
+                </div>
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">Preferred Trip Duration (Days)</label>
+                  <input type="number" min={1} className="form-control" value={form.preferredDurationDays} onChange={handleChange('preferredDurationDays')} />
                 </div>
               </div>
-            </div>
-          </div>
+            </>
+          )}
 
-          <button
-            type="submit"
-            className="btn btn-primary rounded-pill px-5 py-2 fw-bold"
-            disabled={saving}
-          >
-            {saving ? (
-              <>
-                <i className="fa-solid fa-spinner fa-spin me-2" /> Saving Changes...
-              </>
-            ) : (
-              <>
-                <i className="fa-solid fa-floppy-disk me-2" /> Save Profile Changes
-              </>
-            )}
+          <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </form>
       )}
-    </UserLayout>
+    </Layout>
   );
 }

@@ -1,5 +1,6 @@
 package com.example.config;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.springframework.context.annotation.Configuration;
@@ -11,38 +12,26 @@ public class WebConfig implements WebMvcConfigurer {
 
     private final FileStorageConfig fileStorageConfig;
 
-    public WebConfig(
-            FileStorageConfig fileStorageConfig) {
-
-        this.fileStorageConfig =
-                fileStorageConfig;
+    public WebConfig(FileStorageConfig fileStorageConfig) {
+        this.fileStorageConfig = fileStorageConfig;
     }
 
     @Override
-    public void addResourceHandlers(
-            ResourceHandlerRegistry registry) {
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registerDirectory(registry, "/uploads/destinations/**", fileStorageConfig.getUploadDirectory());
+        registerDirectory(registry, "/uploads/packages/**", fileStorageConfig.getPackageUploadDirectory());
+        registerDirectory(registry, "/uploads/profiles/**", fileStorageConfig.getProfileUploadDirectory());
+    }
 
-        Path uploadDirectory =
-                fileStorageConfig.getUploadDirectory();
-
+    private void registerDirectory(ResourceHandlerRegistry registry, String pattern, Path dir) {
         try {
-            java.nio.file.Files.createDirectories(uploadDirectory);
+            Files.createDirectories(dir);
         } catch (Exception ignored) {
         }
-
-        String location =
-                uploadDirectory
-                        .toUri()
-                        .toString();
-
+        String location = dir.toUri().toString();
         if (!location.endsWith("/")) {
             location += "/";
         }
-
-        registry
-                .addResourceHandler(
-                        "/uploads/destinations/**"
-                )
-                .addResourceLocations(location);
+        registry.addResourceHandler(pattern).addResourceLocations(location);
     }
 }

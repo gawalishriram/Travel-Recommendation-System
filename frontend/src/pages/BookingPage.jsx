@@ -1,456 +1,853 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { apiRequest, DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../api/client';
+import { Link, useSearchParams } from 'react-router-dom';
+import { formatCurrency } from '../services/api';
+import { bookingService } from '../services/bookingService';
+import { destinationService } from '../services/destinationService';
+import { packageService } from '../services/packageService';
+import { reviewService } from '../services/reviewService';
+import { openRazorpayCheckout } from '../api/razorpay';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import UserLayout from '../components/UserLayout';
 import AlertBanner from '../components/AlertBanner';
 
+const STATUS_BADGE = {
+  PENDING_PAYMENT: 'bg-warning-subtle text-warning-emphasis',
+  CONFIRMED: 'bg-success-subtle text-success',
+  PAYMENT_FAILED: 'bg-danger-subtle text-danger',
+  CANCELLED: 'bg-secondary-subtle text-secondary',
+  COMPLETED: 'bg-primary-subtle text-primary',
+  REFUND_PENDING: 'bg-info-subtle text-info-emphasis',
+  REFUNDED: 'bg-dark text-white',
+};
+
 export default function BookingPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialDestId = searchParams.get('destinationId') || '';
+
   const { user, logoutUser } = useAuth();
+  const { showToast } = useToast();
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-
-  const [destinations, setDestinations] = useState([]);
   const [bookings, setBookings] = useState([]);
-  const [loadingBookings, setLoadingBookings] = useState(true);
+  const [payments, setPayments] = useState([]);
+  const [refunds, setRefunds] = useState([]);
+  const [activeTab, setActiveTab] = useState(initialDestId ? 'new' : 'bookings');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [loading, setLoading] = useState(true);
   const [alert, setAlert] = useState(null);
+  const [payingBookingId, setPayingBookingId] = useState(null);
+  const [expandedBookingId, setExpandedBookingId] = useState(null);
 
-  const [destinationId, setDestinationId] = useState(searchParams.get('destinationId') || '');
-  const [travelDate, setTravelDate] = useState(todayStr);
-  const [numberOfTravelers, setNumberOfTravelers] = useState(1);
-  const [submitting, setSubmitting] = useState(false);
-  const [cancellingId, setCancellingId] = useState(null);
+  // Cancellation modal state
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Plans changed');
+  const [cancelling, setCancelling] = useState(false);
 
-  const loadBookings = useCallback(async () => {
-    setLoadingBookings(true);
+  // Review modal state
+  const [reviewBooking, setReviewBooking] = useState(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+
+  // Guided New Booking Wizard state
+  const [allDestinations, setAllDestinations] = useState([]);
+  const [destPackages, setDestPackages] = useState([]);
+  const [wizDestId, setWizDestId] = useState(initialDestId);
+  const [wizPkgId, setWizPkgId] = useState('');
+  const [wizDepartureId, setWizDepartureId] = useState('');
+  const [wizTravelDate, setWizTravelDate] = useState('');
+  const [wizTravelersCount, setWizTravelersCount] = useState(1);
+  const [wizContactName, setWizContactName] = useState(user?.name || '');
+  const [wizContactEmail, setWizContactEmail] = useState(user?.email || '');
+  const [wizContactPhone, setWizContactPhone] = useState('');
+  const [wizRequests, setWizRequests] = useState('');
+  const [wizTravelers, setWizTravelers] = useState([{ fullName: user?.name || '', age: '', gender: 'Male' }]);
+  const [wizReviewMode, setWizReviewMode] = useState(false);
+  const [wizSubmitting, setWizSubmitting] = useState(false);
+  const [confirmedBooking, setConfirmedBooking] = useState(null);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
     try {
-      const data = await apiRequest('/bookings', { token: user?.token });
-      setBookings(Array.isArray(data) ? data : []);
+      const [bookData, payData, refData] = await Promise.all([
+        bookingService.getMyBookings(user?.token),
+        bookingService.getMyPayments(user?.token).catch(() => []),
+        bookingService.getMyRefunds(user?.token).catch(() => []),
+      ]);
+      setBookings(Array.isArray(bookData) ? bookData : []);
+      setPayments(Array.isArray(payData) ? payData : []);
+      setRefunds(Array.isArray(refData) ? refData : []);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         logoutUser();
         return;
       }
-      setAlert({ type: 'danger', text: err.message || 'Unable to load bookings.' });
+      setAlert({ type: 'danger', text: err.message || 'Unable to load booking history.' });
     } finally {
-      setLoadingBookings(false);
+      setLoading(false);
     }
   }, [user?.token, logoutUser]);
 
   useEffect(() => {
-    apiRequest('/destinations', { token: user?.token })
-      .then((data) => setDestinations(Array.isArray(data) ? data : []))
-      .catch(() => {});
-    loadBookings();
-  }, [user?.token, loadBookings]);
+    loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
-    const paramId = searchParams.get('destinationId');
-    if (paramId) setDestinationId(paramId);
-  }, [searchParams]);
+    if (activeTab === 'new' && allDestinations.length === 0) {
+      destinationService
+        .getAll()
+        .then((list) => setAllDestinations(Array.isArray(list) ? list : []))
+        .catch(() => {});
+    }
+  }, [activeTab, allDestinations.length]);
 
-  const selectedDestination = useMemo(
-    () => destinations.find((d) => String(d.destinationId) === String(destinationId)) || null,
-    [destinations, destinationId]
+  useEffect(() => {
+    if (!wizDestId) {
+      setDestPackages([]);
+      setWizPkgId('');
+      setWizDepartureId('');
+      return;
+    }
+    packageService
+      .getByDestination(wizDestId)
+      .then((list) => {
+        const pkgs = Array.isArray(list) ? list : [];
+        setDestPackages(pkgs);
+        if (pkgs.length > 0) {
+          setWizPkgId(String(pkgs[0].packageId));
+          const dep = (pkgs[0].departures || []).find((d) => d.active && d.availableSeats > 0);
+          setWizDepartureId(dep ? String(dep.departureId) : '');
+        } else {
+          setWizPkgId('');
+          setWizDepartureId('');
+        }
+      })
+      .catch(() => setDestPackages([]));
+  }, [wizDestId]);
+
+  useEffect(() => {
+    const count = Math.max(1, Number(wizTravelersCount) || 1);
+    setWizTravelers((prev) => {
+      if (prev.length === count) return prev;
+      if (prev.length < count) {
+        return [
+          ...prev,
+          ...Array.from({ length: count - prev.length }).map(() => ({
+            fullName: '',
+            age: '',
+            gender: 'Male',
+          })),
+        ];
+      }
+      return prev.slice(0, count);
+    });
+  }, [wizTravelersCount]);
+
+  const selectedWizDest = useMemo(
+    () => allDestinations.find((d) => String(d.destinationId) === String(wizDestId)) || null,
+    [allDestinations, wizDestId]
   );
 
-  const liveTotal = selectedDestination
-    ? Number(selectedDestination.budget || 0) * Number(numberOfTravelers || 1)
-    : 0;
+  const selectedWizPkg = useMemo(
+    () => destPackages.find((p) => String(p.packageId) === String(wizPkgId)) || null,
+    [destPackages, wizPkgId]
+  );
 
-  const kpis = useMemo(() => {
-    const activeTrips = bookings.filter((b) => b.status === 'CONFIRMED').length;
-    const totalSpent = bookings
-      .filter((b) => b.status === 'CONFIRMED')
-      .reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
-    return { totalBookings: bookings.length, activeTrips, totalSpent };
-  }, [bookings]);
+  const selectedWizDep = useMemo(
+    () => (selectedWizPkg?.departures || []).find((d) => String(d.departureId) === String(wizDepartureId)) || null,
+    [selectedWizPkg, wizDepartureId]
+  );
+
+  const wizUnitPrice = useMemo(() => {
+    if (selectedWizPkg) {
+      return Number(selectedWizDep?.priceOverride ?? selectedWizPkg.pricePerPerson ?? 0);
+    }
+    return Number(selectedWizDest?.budget ?? 0);
+  }, [selectedWizPkg, selectedWizDep, selectedWizDest]);
+
+  const wizTotalPrice = wizUnitPrice * Math.max(1, Number(wizTravelersCount) || 1);
 
   const filteredBookings = useMemo(() => {
     if (statusFilter === 'ALL') return bookings;
     return bookings.filter((b) => b.status === statusFilter);
   }, [bookings, statusFilter]);
 
-  const handleCreateBooking = async (e) => {
-    e.preventDefault();
-    if (!destinationId || !travelDate || !numberOfTravelers) {
-      setAlert({ type: 'warning', text: 'Please fill all booking details.' });
-      return;
-    }
-
-    setSubmitting(true);
+  const startRazorpayForBooking = async (booking) => {
+    setPayingBookingId(booking.bookingId);
     setAlert(null);
     try {
-      await apiRequest('/bookings', {
-        method: 'POST',
-        token: user?.token,
-        body: {
-          destinationId: Number(destinationId),
-          travelDate,
-          numberOfTravelers: Number(numberOfTravelers),
+      const orderResp = await bookingService.createPaymentOrder(booking.bookingId, user.token);
+      await openRazorpayCheckout(orderResp, {
+        onSuccess: async (rzpResp) => {
+          try {
+            const verified = await bookingService.verifyPayment(
+              {
+                bookingId: booking.bookingId,
+                razorpayOrderId: rzpResp.razorpay_order_id,
+                razorpayPaymentId: rzpResp.razorpay_payment_id,
+                razorpaySignature: rzpResp.razorpay_signature,
+              },
+              user.token
+            );
+            setConfirmedBooking(verified);
+            showToast('Payment verified & booking confirmed!', 'success');
+            await loadAll();
+            setActiveTab('bookings');
+          } catch (err) {
+            setAlert({ type: 'danger', text: err.message || 'Signature verification failed.' });
+            await loadAll();
+          }
+        },
+        onFailure: async (errObj) => {
+          await bookingService
+            .recordPaymentFailure(
+              {
+                bookingId: booking.bookingId,
+                razorpayOrderId: orderResp.razorpayOrderId,
+                reason: errObj?.description || 'Payment failed',
+              },
+              user.token
+            )
+            .catch(() => {});
+          showToast(errObj?.description || 'Payment failed.', 'error');
+          await loadAll();
+        },
+        onDismiss: () => {
+          showToast('Checkout dismissed before completing payment.', 'warning');
         },
       });
-      setAlert({
-        type: 'success',
-        text: '🎉 Trip Reserved Successfully! Have an incredible journey!',
-      });
-      setDestinationId('');
-      setTravelDate(todayStr);
-      setNumberOfTravelers(1);
-      await loadBookings();
     } catch (err) {
-      if (err.status === 401 || err.status === 403) {
-        logoutUser();
-        return;
-      }
-      setAlert({ type: 'danger', text: err.message || 'Booking failed.' });
+      setAlert({ type: 'warning', text: err.message || 'Unable to initiate payment.' });
     } finally {
-      setSubmitting(false);
+      setPayingBookingId(null);
     }
   };
 
-  const handleCancelBooking = async (bookingId) => {
-    if (!window.confirm('Are you sure you want to cancel this booking?')) return;
-    setCancellingId(bookingId);
+  const handleConfirmCancel = async (e) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setCancelling(true);
     try {
-      await apiRequest(`/bookings/cancel/${bookingId}`, {
-        method: 'PUT',
-        token: user?.token,
-      });
-      setAlert({ type: 'info', text: 'Booking cancelled successfully.' });
-      await loadBookings();
+      await bookingService.cancelBooking(cancelTarget.bookingId, cancelReason.trim(), user.token);
+      showToast('Booking cancelled.', 'info');
+      setCancelTarget(null);
+      await loadAll();
     } catch (err) {
-      if (err.status === 401 || err.status === 403) {
-        logoutUser();
-        return;
-      }
-      setAlert({ type: 'danger', text: err.message || 'Error cancelling booking.' });
+      setAlert({ type: 'danger', text: err.message || 'Unable to cancel booking.' });
     } finally {
-      setCancellingId(null);
+      setCancelling(false);
+    }
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewBooking) return;
+    try {
+      await reviewService.submitBookingReview(
+        reviewBooking.bookingId,
+        { rating: reviewRating, comment: reviewComment.trim() },
+        user.token
+      );
+      showToast('Thank you for your verified review!', 'success');
+      setReviewBooking(null);
+      setReviewComment('');
+      await loadAll();
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.message || 'Failed to submit review.' });
+    }
+  };
+
+  const handleWizardReview = (e) => {
+    e.preventDefault();
+    if (!wizDestId) {
+      setAlert({ type: 'warning', text: 'Please select a destination.' });
+      return;
+    }
+    if (selectedWizPkg && !wizDepartureId) {
+      setAlert({ type: 'warning', text: 'Please select an available departure date for this package.' });
+      return;
+    }
+    if (!selectedWizPkg && !wizTravelDate) {
+      setAlert({ type: 'warning', text: 'Please select your travel date.' });
+      return;
+    }
+    if (wizTravelers.some((t) => !t.fullName.trim())) {
+      setAlert({ type: 'warning', text: 'Please enter the full name of each traveler.' });
+      return;
+    }
+    setAlert(null);
+    setWizReviewMode(true);
+  };
+
+  const handleWizardSubmitAndPay = async () => {
+    setWizSubmitting(true);
+    setAlert(null);
+    try {
+      const payload = {
+        destinationId: Number(wizDestId),
+        packageId: selectedWizPkg ? selectedWizPkg.packageId : null,
+        departureId: selectedWizPkg && wizDepartureId ? Number(wizDepartureId) : null,
+        travelDate: selectedWizPkg ? null : wizTravelDate,
+        numberOfTravelers: Number(wizTravelersCount),
+        contactName: wizContactName.trim(),
+        contactEmail: wizContactEmail.trim(),
+        contactPhone: wizContactPhone.trim(),
+        specialRequests: wizRequests.trim(),
+        travelers: wizTravelers.map((t) => ({
+          fullName: t.fullName.trim(),
+          age: t.age ? Number(t.age) : null,
+          gender: t.gender,
+        })),
+      };
+      const booking = await bookingService.createBooking(payload, user.token);
+      showToast(`Reservation ${booking.bookingReference} created!`, 'success');
+      setWizReviewMode(false);
+      setSearchParams({});
+      await loadAll();
+      await startRazorpayForBooking(booking);
+      setActiveTab('bookings');
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.message || 'Could not create reservation.' });
+    } finally {
+      setWizSubmitting(false);
     }
   };
 
   return (
-    <UserLayout
-      title="My Bookings"
-      subtitle="Reserve trips and manage your digital boarding passes"
-    >
-      {/* HERO */}
-      <div className="booking-hero">
-        <div className="d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <UserLayout title="Bookings, Payments & Refunds" subtitle="Manage your trips, complete Razorpay payments, and track refunds">
+      {confirmedBooking && (
+        <div className="alert alert-success rounded-4 border-0 shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
           <div>
-            <h2 className="fw-bold mb-1">
-              <i className="fa-solid fa-ticket text-primary me-2" />
-              Travel Bookings & Tickets
-            </h2>
-            <p className="text-white-50 mb-0 small">
-              Manage your trip reservations, view digital boarding passes, and plan new trips.
-            </p>
+            <i className="fa-solid fa-circle-check me-2" />
+            <strong>Booking Confirmed!</strong> Reference <strong>{confirmedBooking.bookingReference}</strong> · ₹
+            {formatCurrency(confirmedBooking.totalAmount)} paid.
           </div>
+          <button type="button" className="btn-close" onClick={() => setConfirmedBooking(null)} />
+        </div>
+      )}
+
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div className="d-flex flex-wrap gap-2">
           <button
             type="button"
-            className="btn btn-outline-light rounded-pill px-4 btn-sm"
-            onClick={loadBookings}
+            className={`btn btn-sm rounded-pill px-3 ${activeTab === 'bookings' ? 'btn-primary' : 'btn-outline-primary'}`}
+            onClick={() => setActiveTab('bookings')}
           >
-            <i className="fa-solid fa-rotate-right me-1" /> Refresh History
+            Bookings ({bookings.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm rounded-pill px-3 ${activeTab === 'payments' ? 'btn-primary' : 'btn-outline-primary'}`}
+            onClick={() => setActiveTab('payments')}
+          >
+            Payment History ({payments.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm rounded-pill px-3 ${activeTab === 'refunds' ? 'btn-primary' : 'btn-outline-primary'}`}
+            onClick={() => setActiveTab('refunds')}
+          >
+            Refunds ({refunds.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm rounded-pill px-3 ${activeTab === 'new' ? 'btn-primary' : 'btn-outline-success'}`}
+            onClick={() => setActiveTab('new')}
+          >
+            <i className="fa-solid fa-plus me-1" /> New Booking
           </button>
         </div>
-      </div>
 
-      {/* KPI SUMMARY */}
-      <div className="row g-3 mb-4">
-        <div className="col-md-4">
-          <div className="booking-kpi-card">
-            <div className="kpi-icon-box bg-primary-subtle text-primary">
-              <i className="fa-solid fa-suitcase-rolling" />
-            </div>
-            <div>
-              <small className="text-muted fw-semibold d-block">Total Reservations</small>
-              <h4 className="fw-bold mb-0">{kpis.totalBookings}</h4>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-4">
-          <div className="booking-kpi-card">
-            <div className="kpi-icon-box bg-success-subtle text-success">
-              <i className="fa-solid fa-plane-circle-check" />
-            </div>
-            <div>
-              <small className="text-muted fw-semibold d-block">Active Confirmed Trips</small>
-              <h4 className="fw-bold mb-0">{kpis.activeTrips}</h4>
-            </div>
-          </div>
-        </div>
-        <div className="col-md-4">
-          <div className="booking-kpi-card">
-            <div className="kpi-icon-box bg-info-subtle text-info">
-              <i className="fa-solid fa-indian-rupee-sign" />
-            </div>
-            <div>
-              <small className="text-muted fw-semibold d-block">Active Trip Value</small>
-              <h4 className="fw-bold mb-0">₹{formatCurrency(kpis.totalSpent)}</h4>
-            </div>
-          </div>
-        </div>
+        <Link to="/packages" className="btn btn-outline-dark rounded-pill px-3 btn-sm">
+          Browse All Packages
+        </Link>
       </div>
 
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-4" />
 
-      <div className="row g-4">
-        {/* LEFT: BOOKING FORM */}
-        <div className="col-lg-5">
-          <div className="card border-0 shadow-sm rounded-4 p-4">
-            <h5 className="fw-bold mb-3">
-              <i className="fa-solid fa-calendar-plus text-primary me-2" />
-              Book a New Destination
-            </h5>
+      {activeTab === 'new' && (
+        <div className="bg-white rounded-4 border p-4 shadow-sm mb-4" style={{ maxWidth: 860 }}>
+          <h4 className="fw-bold mb-1">Book a Trip or Travel Package</h4>
+          <p className="text-muted small mb-4">
+            Select destination, choose an approved package & departure date, enter travelers, review summary, and pay securely.
+          </p>
 
-            <form onSubmit={handleCreateBooking}>
-              <div className="mb-3">
-                <label className="form-label fw-semibold small">Select Destination</label>
-                <select
-                  className="form-select rounded-3"
-                  value={destinationId}
-                  onChange={(e) => setDestinationId(e.target.value)}
-                  required
-                >
-                  <option value="">-- Choose Destination --</option>
-                  {destinations.map((d) => (
-                    <option key={d.destinationId} value={d.destinationId}>
-                      {d.name} (₹{formatCurrency(d.budget)}/person)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedDestination && (
-                <div
-                  className="p-3 rounded-4 mb-3 d-flex align-items-center gap-3"
-                  style={{
-                    background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)',
-                    border: '1.5px solid #c7d2fe',
-                  }}
-                >
-                  <img
-                    src={getImageUrl(selectedDestination.imageUrl)}
-                    alt={selectedDestination.name}
-                    style={{ width: 68, height: 68, borderRadius: 12, objectFit: 'cover' }}
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;
-                    }}
-                  />
-                  <div>
-                    <div className="fw-bold text-dark">{selectedDestination.name}</div>
-                    <div className="small text-muted">
-                      <span className="badge bg-primary bg-opacity-10 text-primary me-1">
-                        {selectedDestination.category || 'Travel'}
-                      </span>
-                      ₹{formatCurrency(selectedDestination.budget)} / person •{' '}
-                      {selectedDestination.season || 'All season'}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="mb-3">
-                <label className="form-label fw-semibold small">Travel Date</label>
-                <input
-                  type="date"
-                  className="form-control rounded-3"
-                  min={todayStr}
-                  value={travelDate}
-                  onChange={(e) => setTravelDate(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-semibold small">Number of Travelers</label>
-                <div className="input-group">
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setNumberOfTravelers((n) => Math.max(1, n - 1))}
-                  >
-                    <i className="fa-solid fa-minus" />
-                  </button>
-                  <input
-                    type="number"
-                    className="form-control text-center fw-bold"
-                    min={1}
-                    max={50}
-                    value={numberOfTravelers}
-                    onChange={(e) =>
-                      setNumberOfTravelers(Math.max(1, Math.min(50, Number(e.target.value) || 1)))
-                    }
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    onClick={() => setNumberOfTravelers((n) => Math.min(50, n + 1))}
-                  >
-                    <i className="fa-solid fa-plus" />
-                  </button>
-                </div>
-              </div>
-
-              <div
-                className="p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center"
-                style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}
-              >
-                <span className="fw-semibold text-success-emphasis">Estimated Total</span>
-                <span className="fs-4 fw-bold text-success">
-                  {liveTotal > 0 ? `₹${formatCurrency(liveTotal)}` : '—'}
-                </span>
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary w-100 rounded-pill py-2 fw-bold"
-                disabled={submitting}
-              >
-                {submitting ? (
-                  <>
-                    <i className="fa-solid fa-spinner fa-spin me-2" /> Reserving...
-                  </>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-check me-2" /> Confirm & Reserve Trip
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-        </div>
-
-        {/* RIGHT: TICKET HISTORY */}
-        <div className="col-lg-7">
-          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          {wizReviewMode ? (
             <div>
-              <h5 className="fw-bold mb-0">My Boarding Passes</h5>
-              <small className="text-muted">
-                Showing {filteredBookings.length} of {bookings.length} trips
-              </small>
-            </div>
-            <div className="d-flex gap-2">
-              {['ALL', 'CONFIRMED', 'CANCELLED'].map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  className={`filter-tab-btn ${statusFilter === tab ? 'active' : ''}`}
-                  onClick={() => setStatusFilter(tab)}
-                >
-                  {tab === 'ALL' ? 'All' : tab === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'}
+              <div className="p-4 rounded-4 bg-light border mb-3">
+                <h6 className="fw-bold mb-3">Booking Review Summary</h6>
+                <div className="row g-2 small">
+                  <div className="col-sm-6"><strong>Destination:</strong> {selectedWizDest?.name}</div>
+                  <div className="col-sm-6"><strong>Package:</strong> {selectedWizPkg ? selectedWizPkg.name : 'Custom Destination Trip'}</div>
+                  <div className="col-sm-6"><strong>Travel Date:</strong> {selectedWizDep ? selectedWizDep.departureDate : wizTravelDate}</div>
+                  <div className="col-sm-6"><strong>Travelers:</strong> {wizTravelersCount}</div>
+                  <div className="col-12"><strong>Total Amount (Backend-Verified):</strong> <span className="text-primary fw-bold fs-5">₹{formatCurrency(wizTotalPrice)}</span></div>
+                </div>
+              </div>
+              <div className="d-flex gap-2">
+                <button type="button" className="btn btn-outline-secondary rounded-pill px-4" onClick={() => setWizReviewMode(false)} disabled={wizSubmitting}>
+                  Edit Details
                 </button>
-              ))}
-            </div>
-          </div>
-
-          {loadingBookings ? (
-            <div className="text-center py-5">
-              <div className="spinner-border text-primary" />
-              <p className="mt-3 text-muted fw-semibold">Loading your reservations...</p>
-            </div>
-          ) : filteredBookings.length === 0 ? (
-            <div className="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
-              <i className="fa-solid fa-plane-slash mb-3" style={{ fontSize: '3rem', color: '#cbd5e1' }} />
-              <h6 className="fw-bold text-dark">
-                No {statusFilter === 'ALL' ? '' : statusFilter.toLowerCase()} bookings found
-              </h6>
-              <p className="small mb-0">
-                Select a destination on the left to make your next reservation.
-              </p>
+                <button type="button" className="btn btn-primary rounded-pill px-4 fw-bold" onClick={handleWizardSubmitAndPay} disabled={wizSubmitting}>
+                  {wizSubmitting ? 'Processing...' : 'Confirm & Continue to Payment'}
+                </button>
+              </div>
             </div>
           ) : (
-            filteredBookings.map((b) => {
-              const isConfirmed = b.status === 'CONFIRMED';
-              return (
-                <div
-                  key={b.bookingId}
-                  className={`ticket-card ${isConfirmed ? 'confirmed' : 'cancelled'}`}
-                >
-                  <div className="ticket-left-strip">
-                    <i className="fa-solid fa-plane-departure text-primary fs-3 mb-2" />
-                    <small className="fw-bold text-muted" style={{ fontSize: '0.7rem' }}>
-                      BOOKING
-                    </small>
-                    <span className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>
-                      #{b.bookingId}
-                    </span>
-                  </div>
+            <form onSubmit={handleWizardReview}>
+              <div className="row g-3 mb-3">
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">1. Select Destination</label>
+                  <select className="form-select" value={wizDestId} onChange={(e) => setWizDestId(e.target.value)} required>
+                    <option value="">-- Choose Destination --</option>
+                    {allDestinations.map((d) => (
+                      <option key={d.destinationId} value={d.destinationId}>
+                        {d.name} (Est. ₹{formatCurrency(d.budget)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                  <div className="ticket-main">
-                    <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">2. Select Travel Package</label>
+                  <select
+                    className="form-select"
+                    value={wizPkgId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setWizPkgId(nextId);
+                      const chosen = destPackages.find((p) => String(p.packageId) === nextId);
+                      const dep = (chosen?.departures || []).find((d) => d.active && d.availableSeats > 0);
+                      setWizDepartureId(dep ? String(dep.departureId) : '');
+                    }}
+                  >
+                    {destPackages.length === 0 ? (
+                      <option value="">Direct Destination Reservation (No packages listed)</option>
+                    ) : (
+                      destPackages.map((p) => (
+                        <option key={p.packageId} value={p.packageId}>
+                          {p.name} ({p.days}D/{p.nights}N · ₹{formatCurrency(p.pricePerPerson)}/person)
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
+                {selectedWizPkg ? (
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold">3. Choose Departure Date</label>
+                    <select className="form-select" value={wizDepartureId} onChange={(e) => setWizDepartureId(e.target.value)} required>
+                      <option value="">-- Select Departure --</option>
+                      {(selectedWizPkg.departures || []).map((d) => (
+                        <option key={d.departureId} value={d.departureId} disabled={!d.active || d.availableSeats < 1}>
+                          {d.departureDate} ({d.availableSeats} seats left) — ₹{formatCurrency(d.priceOverride ?? selectedWizPkg.pricePerPerson)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="col-md-6">
+                    <label className="form-label small fw-semibold">3. Travel Date</label>
+                    <input
+                      type="date"
+                      className="form-control"
+                      min={new Date().toISOString().split('T')[0]}
+                      value={wizTravelDate}
+                      onChange={(e) => setWizTravelDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
+
+                <div className="col-md-6">
+                  <label className="form-label small fw-semibold">4. Number of Travelers</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    min={1}
+                    max={selectedWizPkg ? Math.min(selectedWizPkg.maxTravelers || 10, selectedWizDep?.availableSeats || 10) : 15}
+                    value={wizTravelersCount}
+                    onChange={(e) => setWizTravelersCount(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Contact Name</label>
+                  <input type="text" className="form-control" value={wizContactName} onChange={(e) => setWizContactName(e.target.value)} required />
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Contact Email</label>
+                  <input type="email" className="form-control" value={wizContactEmail} onChange={(e) => setWizContactEmail(e.target.value)} required />
+                </div>
+                <div className="col-md-4">
+                  <label className="form-label small fw-semibold">Contact Phone</label>
+                  <input type="tel" className="form-control" value={wizContactPhone} onChange={(e) => setWizContactPhone(e.target.value)} required />
+                </div>
+
+                <div className="col-12">
+                  <label className="form-label small fw-semibold">Traveler Names</label>
+                  <div className="row g-2">
+                    {wizTravelers.map((t, idx) => (
+                      <div key={idx} className="col-md-6">
+                        <div className="input-group input-group-sm">
+                          <span className="input-group-text">#{idx + 1}</span>
+                          <input
+                            type="text"
+                            className="form-control"
+                            placeholder="Full Name"
+                            value={t.fullName}
+                            onChange={(e) =>
+                              setWizTravelers((p) => p.map((x, i) => (i === idx ? { ...x, fullName: e.target.value } : x)))
+                            }
+                            required
+                          />
+                          <input
+                            type="number"
+                            className="form-control"
+                            placeholder="Age"
+                            style={{ maxWidth: 72 }}
+                            value={t.age}
+                            onChange={(e) =>
+                              setWizTravelers((p) => p.map((x, i) => (i === idx ? { ...x, age: e.target.value } : x)))
+                            }
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="col-12">
+                  <label className="form-label small fw-semibold">Special Requests (Optional)</label>
+                  <input type="text" className="form-control" value={wizRequests} onChange={(e) => setWizRequests(e.target.value)} />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-3 bg-primary-subtle d-flex justify-content-between align-items-center mb-3">
+                <span className="fw-semibold">Estimated Total ({wizTravelersCount} traveler(s))</span>
+                <span className="fw-bold fs-5">₹{formatCurrency(wizTotalPrice)}</span>
+              </div>
+
+              <button type="submit" className="btn btn-primary rounded-pill px-4 fw-semibold">
+                Review Booking
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'bookings' && (
+        <>
+          <div className="d-flex gap-2 flex-wrap mb-3">
+            {['ALL', 'PENDING_PAYMENT', 'CONFIRMED', 'COMPLETED', 'PAYMENT_FAILED', 'REFUND_PENDING', 'REFUNDED', 'CANCELLED'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`btn btn-sm rounded-pill ${statusFilter === st ? 'btn-dark' : 'btn-outline-secondary'}`}
+                onClick={() => setStatusFilter(st)}
+              >
+                {st.replace('_', ' ')}
+              </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="bg-white rounded-4 p-5 text-center border">
+              <div className="spinner-border text-primary" />
+            </div>
+          ) : filteredBookings.length === 0 ? (
+            <div className="bg-white rounded-4 p-5 text-center border">
+              <h5 className="fw-bold">No bookings found</h5>
+              <p className="text-muted">Explore travel packages and reserve your next trip.</p>
+              <button type="button" className="btn btn-primary rounded-pill px-4" onClick={() => setActiveTab('new')}>
+                Create a Booking
+              </button>
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+              {filteredBookings.map((b) => {
+                const isExpanded = expandedBookingId === b.bookingId;
+                return (
+                  <div key={b.bookingId} className="bg-white rounded-4 border p-4 shadow-sm">
+                    <div className="d-flex justify-content-between align-items-start flex-wrap gap-3">
                       <div>
-                        <h5 className="fw-bold text-dark mb-1">
-                          <i className="fa-solid fa-location-dot text-primary me-2" />
-                          {b.destinationName || 'Destination'}
+                        <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                          <span className="fw-bold text-primary small">{b.bookingReference}</span>
+                          <span className={`badge rounded-pill ${STATUS_BADGE[b.status] || 'bg-secondary'}`}>
+                            {b.status}
+                          </span>
+                        </div>
+                        <h5 className="fw-bold mb-1">
+                          {b.packageName || b.destinationName}
                         </h5>
-                        <div className="d-flex flex-wrap gap-3 small text-muted mt-2">
+                        <div className="small text-muted d-flex flex-wrap gap-3">
                           <span>
-                            <i className="fa-solid fa-calendar-day me-1" />
-                            <strong>{b.travelDate}</strong>
+                            <i className="fa-solid fa-location-dot me-1" />
+                            {b.destinationName}
+                          </span>
+                          <span>
+                            <i className="fa-regular fa-calendar me-1" />
+                            Travel: {b.travelDate}
                           </span>
                           <span>
                             <i className="fa-solid fa-users me-1" />
-                            {b.numberOfTravelers} Traveler{b.numberOfTravelers > 1 ? 's' : ''}
+                            {b.numberOfTravelers} Traveler(s)
                           </span>
                         </div>
                       </div>
-                      <span
-                        className={
-                          isConfirmed ? 'status-pill-confirmed' : 'status-pill-cancelled'
-                        }
-                      >
-                        <i className="fa-solid fa-circle" style={{ fontSize: 6 }} /> {b.status}
-                      </span>
-                    </div>
 
-                    <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
-                      <div>
-                        <small className="text-muted d-block" style={{ fontSize: '0.75rem' }}>
-                          Total Amount
-                        </small>
-                        <span className="fs-5 fw-bold text-success">
-                          ₹{formatCurrency(b.totalAmount)}
-                        </span>
-                      </div>
-                      <div>
-                        {isConfirmed ? (
+                      <div className="text-md-end">
+                        <small className="text-muted d-block">Total Amount</small>
+                        <h4 className="fw-bold mb-2">₹{formatCurrency(b.totalAmount)}</h4>
+                        <div className="d-flex gap-2 justify-content-md-end flex-wrap">
                           <button
                             type="button"
-                            className="btn btn-outline-danger btn-sm rounded-pill px-3"
-                            disabled={cancellingId === b.bookingId}
-                            onClick={() => handleCancelBooking(b.bookingId)}
+                            className="btn btn-light btn-sm rounded-pill px-3 border"
+                            onClick={() => setExpandedBookingId(isExpanded ? null : b.bookingId)}
                           >
-                            {cancellingId === b.bookingId ? (
-                              <>
-                                <i className="fa-solid fa-spinner fa-spin me-1" /> Cancelling...
-                              </>
-                            ) : (
-                              <>
-                                <i className="fa-solid fa-xmark me-1" /> Cancel Reservation
-                              </>
-                            )}
+                            {isExpanded ? 'Hide Details' : 'Details'}
                           </button>
-                        ) : (
-                          <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 rounded-pill">
-                            Cancelled
-                          </span>
-                        )}
+                          {(b.status === 'PENDING_PAYMENT' || b.status === 'PAYMENT_FAILED') && (
+                            <button
+                              type="button"
+                              className="btn btn-success btn-sm rounded-pill px-3"
+                              disabled={payingBookingId === b.bookingId}
+                              onClick={() => startRazorpayForBooking(b)}
+                            >
+                              {payingBookingId === b.bookingId ? 'Starting Checkout...' : 'Pay Now'}
+                            </button>
+                          )}
+                          {(b.status === 'PENDING_PAYMENT' || b.status === 'CONFIRMED' || b.status === 'PAYMENT_FAILED') && (
+                            <button
+                              type="button"
+                              className="btn btn-outline-danger btn-sm rounded-pill px-3"
+                              onClick={() => {
+                                setCancelTarget(b);
+                                setCancelReason('Plans changed');
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          {b.status === 'COMPLETED' && !b.reviewed && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm rounded-pill px-3"
+                              onClick={() => setReviewBooking(b)}
+                            >
+                              Write Review
+                            </button>
+                          )}
+                          {b.reviewed && (
+                            <span className="badge bg-success-subtle text-success rounded-pill px-3 py-2">
+                              Reviewed
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
+
+                    {isExpanded && (
+                      <div className="mt-3 pt-3 border-top small text-secondary row g-2">
+                        <div className="col-md-6">
+                          <strong>Contact:</strong> {b.contactName} ({b.contactEmail}, {b.contactPhone})
+                        </div>
+                        {b.latestPayment && (
+                          <div className="col-md-6">
+                            <strong>Payment:</strong> {b.latestPayment.status} · Order {b.latestPayment.razorpayOrderId}
+                            {b.latestPayment.razorpayPaymentId ? ` · PayID ${b.latestPayment.razorpayPaymentId}` : ''}
+                          </div>
+                        )}
+                        {(b.travelers || []).length > 0 && (
+                          <div className="col-12">
+                            <strong>Travelers:</strong>{' '}
+                            {b.travelers.map((t) => `${t.fullName}${t.age ? ` (${t.age})` : ''}`).join(', ')}
+                          </div>
+                        )}
+                        {b.cancellationReason && (
+                          <div className="col-12 text-danger">
+                            <strong>Cancellation Reason:</strong> {b.cancellationReason}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {activeTab === 'payments' && (
+        <div className="bg-white rounded-4 border p-4 shadow-sm">
+          <h5 className="fw-bold mb-3">Payment Transactions</h5>
+          {payments.length === 0 ? (
+            <p className="text-muted mb-0">No payment transactions recorded yet.</p>
+          ) : (
+            <div className="table-responsive">
+              <table className="table align-middle mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>Booking Ref</th>
+                    <th>Package / Destination</th>
+                    <th>Order ID</th>
+                    <th>Payment ID</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((p) => (
+                    <tr key={p.paymentId}>
+                      <td className="fw-semibold">{p.bookingReference}</td>
+                      <td>{p.packageName || p.destinationName}</td>
+                      <td className="small text-muted">{p.razorpayOrderId}</td>
+                      <td className="small text-muted">{p.razorpayPaymentId || '—'}</td>
+                      <td className="fw-bold">₹{formatCurrency(p.amount)}</td>
+                      <td>
+                        <span className={`badge rounded-pill ${p.status === 'CAPTURED' ? 'bg-success' : p.status === 'FAILED' ? 'bg-danger' : 'bg-secondary'}`}>
+                          {p.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
-      </div>
+      )}
+
+      {activeTab === 'refunds' && (
+        <div className="bg-white rounded-4 border p-4 shadow-sm">
+          <h5 className="fw-bold mb-3">Refund Requests & History</h5>
+          {refunds.length === 0 ? (
+            <p className="text-muted mb-0">No refund records found.</p>
+          ) : (
+            <div className="table-responsive">
+              <table className="table align-middle mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>Booking Ref</th>
+                    <th>Package</th>
+                    <th>Amount</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th>Admin Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {refunds.map((r) => (
+                    <tr key={r.refundId}>
+                      <td className="fw-semibold">{r.bookingReference}</td>
+                      <td>{r.packageName}</td>
+                      <td className="fw-bold">₹{formatCurrency(r.amount)}</td>
+                      <td className="small">{r.reason}</td>
+                      <td>
+                        <span className={`badge rounded-pill ${r.status === 'PROCESSED' ? 'bg-success' : r.status === 'REJECTED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                          {r.status}
+                        </span>
+                      </td>
+                      <td className="small text-muted">{r.adminNotes || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* CANCEL BOOKING MODAL */}
+      {cancelTarget && (
+        <div className="modal show d-block" style={{ background: 'rgba(15,23,42,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content rounded-4 border-0">
+              <form onSubmit={handleConfirmCancel}>
+                <div className="modal-header">
+                  <h5 className="modal-title fw-bold">Cancel Booking {cancelTarget.bookingReference}</h5>
+                  <button type="button" className="btn-close" onClick={() => setCancelTarget(null)} />
+                </div>
+                <div className="modal-body">
+                  <p className="small text-muted">
+                    If this booking has a captured payment, a refund request will automatically be queued for admin processing.
+                  </p>
+                  <label className="form-label small fw-semibold">Cancellation Reason</label>
+                  <textarea
+                    className="form-control"
+                    rows={3}
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-light rounded-pill" onClick={() => setCancelTarget(null)}>
+                    Keep Booking
+                  </button>
+                  <button type="submit" className="btn btn-danger rounded-pill px-4" disabled={cancelling}>
+                    {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VERIFIED REVIEW MODAL */}
+      {reviewBooking && (
+        <div className="modal show d-block" style={{ background: 'rgba(15,23,42,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content rounded-4 border-0">
+              <form onSubmit={handleSubmitReview}>
+                <div className="modal-header">
+                  <h5 className="modal-title fw-bold">
+                    Review {reviewBooking.packageName || reviewBooking.destinationName}
+                  </h5>
+                  <button type="button" className="btn-close" onClick={() => setReviewBooking(null)} />
+                </div>
+                <div className="modal-body">
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Rating</label>
+                    <div className="d-flex gap-2">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className="btn btn-link p-0 fs-3"
+                          onClick={() => setReviewRating(s)}
+                        >
+                          <i className={`fa-solid fa-star ${s <= reviewRating ? 'text-warning' : 'text-secondary opacity-25'}`} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mb-2">
+                    <label className="form-label fw-semibold">Comment</label>
+                    <textarea
+                      className="form-control"
+                      rows={4}
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      placeholder="How was your trip?"
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-light rounded-pill" onClick={() => setReviewBooking(null)}>
+                    Close
+                  </button>
+                  <button type="submit" className="btn btn-primary rounded-pill px-4">
+                    Submit Review
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </UserLayout>
   );
 }

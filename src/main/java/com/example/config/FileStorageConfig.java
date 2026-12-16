@@ -10,18 +10,27 @@ import org.springframework.context.annotation.Configuration;
 public class FileStorageConfig {
 
     private final Path uploadDirectory;
+    private final Path rootUploadDirectory;
 
-    public FileStorageConfig(
-            @Value("${app.upload.dir}") String uploadDir) {
-
-        this.uploadDirectory =
-                Paths.get(uploadDir)
-                     .toAbsolutePath()
-                     .normalize();
+    public FileStorageConfig(@Value("${app.upload.dir:uploads/destinations}") String uploadDir) {
+        this.uploadDirectory = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path parent = this.uploadDirectory.getParent();
+        this.rootUploadDirectory = parent != null ? parent : this.uploadDirectory;
     }
 
     public Path getUploadDirectory() {
-
         return uploadDirectory;
+    }
+
+    public Path getPackageUploadDirectory() {
+        return rootUploadDirectory.resolve("packages").toAbsolutePath().normalize();
+    }
+
+    public Path getProfileUploadDirectory() {
+        return rootUploadDirectory.resolve("profiles").toAbsolutePath().normalize();
+    }
+
+    public Path getRootUploadDirectory() {
+        return rootUploadDirectory;
     }
 }

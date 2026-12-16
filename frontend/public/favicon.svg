@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="travelaiGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#0EA5E9" />
+    </linearGradient>
+  </defs>
+  <!-- Clean geometric location pin with transparent outer canvas -->
+  <path
+    d="M32 4C18.745 4 8 14.745 8 28c0 16.5 20.6 30.8 22.8 32.3a2.1 2.1 0 0 0 2.4 0C35.4 58.8 56 44.5 56 28 56 14.745 45.255 4 32 4Z"
+    fill="url(#travelaiGrad)"
+  />
+  <!-- Subtle inner compass ring -->
+  <circle cx="32" cy="26" r="15.5" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2" />
+  <!-- Minimalist upward-right paper-plane / jet silhouette -->
+  <path
+    d="M42.5 17.5L20 26.8l8.6 3.1 9.5-7.6-6.9 9.5 3.1 8.7 8.2-23Z"
+    fill="#FFFFFF"
+  />
+</svg>

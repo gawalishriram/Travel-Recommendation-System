@@ -17,7 +17,7 @@ import com.example.dto.FavoriteDTO;
 import com.example.service.FavoriteService;
 
 @RestController
-@RequestMapping({"/favorites", "/api/favorites"})
+@RequestMapping({"/favorites", "/api/favorites", "/wishlist"})
 public class FavoriteController {
 
     private final FavoriteService favoriteService;
@@ -31,8 +31,8 @@ public class FavoriteController {
         Integer userId = getCurrentUserId();
         favoriteService.addFavorite(userId, destinationId);
         return ResponseEntity.ok(Map.of(
-            "success", true,
-            "message", "Destination added to favorites successfully."
+                "success", true,
+                "message", "Destination added to wishlist."
         ));
     }
 
@@ -41,15 +41,14 @@ public class FavoriteController {
         Integer userId = getCurrentUserId();
         favoriteService.removeFavorite(userId, destinationId);
         return ResponseEntity.ok(Map.of(
-            "success", true,
-            "message", "Destination removed from favorites."
+                "success", true,
+                "message", "Destination removed from wishlist."
         ));
     }
 
     @GetMapping
     public ResponseEntity<List<FavoriteDTO>> getFavorites() {
-        Integer userId = getCurrentUserId();
-        return ResponseEntity.ok(favoriteService.getUserFavorites(userId));
+        return ResponseEntity.ok(favoriteService.getUserFavorites(getCurrentUserId()));
     }
 
     private Integer getCurrentUserId() {

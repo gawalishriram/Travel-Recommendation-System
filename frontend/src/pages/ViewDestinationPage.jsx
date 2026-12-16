@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { apiRequest, DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../api/client';
+import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../services/api';
+import { destinationService } from '../services/destinationService';
 import { useAuth } from '../context/AuthContext';
 import AdminLayout from '../components/AdminLayout';
 
@@ -17,7 +18,7 @@ export default function ViewDestinationPage() {
       setLoading(true);
       setError('');
       try {
-        const data = await apiRequest(`/destinations/${id}`, { token: admin?.token });
+        const data = await destinationService.getById(id, admin?.token);
         if (active) setDestination(data);
       } catch (err) {
         if (err.status === 401 || err.status === 403) {
