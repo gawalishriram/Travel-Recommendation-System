@@ -189,7 +189,7 @@ class BookingAndPaymentServiceTest {
         payment.setRazorpayOrderId("order_test_88");
         payment.setStatus(PaymentStatus.CREATED);
 
-        when(paymentRepository.findByRazorpayOrderId("order_test_88")).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByRazorpayOrderIdForUpdate("order_test_88")).thenReturn(Optional.of(payment));
         when(bookingRepository.findById(88)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));

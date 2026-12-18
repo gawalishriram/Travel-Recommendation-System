@@ -20,8 +20,14 @@ public interface PackageDepartureRepository extends JpaRepository<PackageDepartu
 
     List<PackageDeparture> findByTravelPackage_PackageIdOrderByDepartureDateAsc(Integer packageId);
 
+    List<PackageDeparture> findByTravelPackage_PackageIdInOrderByTravelPackage_PackageIdAscDepartureDateAsc(
+            List<Integer> packageIds);
+
     List<PackageDeparture> findByTravelPackage_PackageIdAndActiveTrueAndDepartureDateGreaterThanEqualOrderByDepartureDateAsc(
             Integer packageId, LocalDate fromDate);
+
+    List<PackageDeparture> findByTravelPackage_PackageIdInAndActiveTrueAndDepartureDateGreaterThanEqualOrderByTravelPackage_PackageIdAscDepartureDateAsc(
+            List<Integer> packageIds, LocalDate fromDate);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM PackageDeparture d WHERE d.departureId = :departureId")

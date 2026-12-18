@@ -31,4 +31,10 @@ public interface ReviewRepository extends JpaRepository<Review, Integer> {
     Double findAverageRatingByDestinationId(@Param("destinationId") Integer destinationId);
 
     long countByDestination_DestinationId(Integer destinationId);
+
+    @Query("SELECT r.destination.destinationId, COUNT(r) FROM Review r WHERE r.destination.destinationId IN :destinationIds GROUP BY r.destination.destinationId")
+    List<Object[]> countReviewsByDestinationIds(@Param("destinationIds") List<Integer> destinationIds);
+
+    @Query("SELECT r.booking.bookingId FROM Review r WHERE r.booking.bookingId IN :bookingIds")
+    List<Integer> findReviewedBookingIds(@Param("bookingIds") List<Integer> bookingIds);
 }

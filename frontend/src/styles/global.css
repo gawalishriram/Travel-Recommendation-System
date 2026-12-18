@@ -1084,3 +1084,25 @@ select.form-select::-ms-expand,
 select.form-select::picker-icon {
   display: none !important;
 }
+
+/* Accessibility: clear keyboard focus indicators */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Responsive safety for tables and modals on small viewports */
+.table-responsive {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 576px) {
+  .modal-dialog {
+    margin: 0.75rem;
+  }
+}

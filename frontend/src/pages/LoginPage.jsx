@@ -69,8 +69,7 @@ export default function LoginPage({ defaultRole = 'USER' }) {
   const { loginUserSession, loginContributorSession, loginAdminSession } = useAuth();
 
   const urlRole = (searchParams.get('role') || defaultRole).toUpperCase();
-  const initialRole =
-    urlRole === 'ADMIN' ? 'ADMIN' : urlRole === 'CONTRIBUTOR' ? 'CONTRIBUTOR' : 'USER';
+  const initialRole = urlRole === 'CONTRIBUTOR' ? 'CONTRIBUTOR' : 'USER';
   const redirectTarget = searchParams.get('redirect');
   const msgParam = searchParams.get('msg');
 
@@ -87,7 +86,7 @@ export default function LoginPage({ defaultRole = 'USER' }) {
 
   useEffect(() => {
     const paramRole = (searchParams.get('role') || '').toUpperCase();
-    if (paramRole === 'ADMIN' || paramRole === 'CONTRIBUTOR' || paramRole === 'USER') {
+    if (paramRole === 'CONTRIBUTOR' || paramRole === 'USER') {
       setRole(paramRole);
     }
   }, [searchParams]);
@@ -277,16 +276,6 @@ export default function LoginPage({ defaultRole = 'USER' }) {
               >
                 <i className="fa-solid fa-compass" />
                 <span>Contributor</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={role === 'ADMIN'}
-                className={`role-switch-btn ${role === 'ADMIN' ? 'admin-active' : ''}`}
-                onClick={() => handleRoleSwitch('ADMIN')}
-              >
-                <i className="fa-solid fa-shield-halved" />
-                <span>Admin</span>
               </button>
             </div>
 

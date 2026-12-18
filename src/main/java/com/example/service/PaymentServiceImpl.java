@@ -7,6 +7,7 @@ import java.util.List;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -120,7 +121,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public BookingDTO verifyPayment(PaymentVerificationRequest request, Integer userId) {
-        Payment payment = paymentRepository.findByRazorpayOrderId(request.getRazorpayOrderId().trim())
+        Payment payment = paymentRepository.findByRazorpayOrderIdForUpdate(request.getRazorpayOrderId().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
 
         if (!payment.getUser().getUserId().equals(userId)) {
@@ -169,7 +170,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentDTO recordFailure(Integer bookingId, String razorpayOrderId, String reason, Integer userId) {
-        Payment payment = paymentRepository.findByRazorpayOrderId(razorpayOrderId)
+        Payment payment = paymentRepository.findByRazorpayOrderIdForUpdate(razorpayOrderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
         if (!payment.getUser().getUserId().equals(userId) || !payment.getBooking().getBookingId().equals(bookingId)) {
             throw new ForbiddenException("Cannot modify this payment record.");
@@ -229,27 +230,31 @@ public class PaymentServiceImpl implements PaymentService {
         String method = paymentEntity.optString("method", null);
 
         if (orderId.isBlank()) return;
-        Payment payment = paymentRepository.findByRazorpayOrderId(orderId).orElse(null);
+        Payment payment = paymentRepository.findByRazorpayOrderIdForUpdate(orderId).orElse(null);
         if (payment == null) return;
 
         payment.setWebhookEventId(eventId);
-        if ("payment.captured".equalsIgnoreCase(eventType) || "order.paid".equalsIgnoreCase(eventType)) {
-            if (payment.getStatus() != PaymentStatus.CAPTURED) {
-                markPaymentCaptured(payment, paymentId, signatureHeader, method);
-            } else {
-                paymentRepository.save(payment);
-            }
-        } else if ("payment.failed".equalsIgnoreCase(eventType)) {
-            if (payment.getStatus() != PaymentStatus.CAPTURED) {
-                payment.setStatus(PaymentStatus.FAILED);
-                payment.setRazorpayPaymentId(paymentId);
-                payment.setFailureReason(paymentEntity.optString("error_description", "Payment failed via webhook."));
-                paymentRepository.save(payment);
+        try {
+            if ("payment.captured".equalsIgnoreCase(eventType) || "order.paid".equalsIgnoreCase(eventType)) {
+                if (payment.getStatus() != PaymentStatus.CAPTURED) {
+                    markPaymentCaptured(payment, paymentId, signatureHeader, method);
+                } else {
+                    paymentRepository.save(payment);
+                }
+            } else if ("payment.failed".equalsIgnoreCase(eventType)) {
+                if (payment.getStatus() != PaymentStatus.CAPTURED) {
+                    payment.setStatus(PaymentStatus.FAILED);
+                    payment.setRazorpayPaymentId(paymentId);
+                    payment.setFailureReason(paymentEntity.optString("error_description", "Payment failed via webhook."));
+                    paymentRepository.save(payment);
 
-                Booking booking = payment.getBooking();
-                booking.setStatus(BookingStatus.PAYMENT_FAILED);
-                bookingRepository.save(booking);
+                    Booking booking = payment.getBooking();
+                    booking.setStatus(BookingStatus.PAYMENT_FAILED);
+                    bookingRepository.save(booking);
+                }
             }
+        } catch (DataIntegrityViolationException dup) {
+            log.info("Ignoring concurrent duplicate Razorpay webhook eventId={}", eventId);
         }
     }
 
@@ -377,6 +382,9 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private void markPaymentCaptured(Payment payment, String razorpayPaymentId, String signature, String method) {
+        if (payment.getStatus() == PaymentStatus.CAPTURED) {
+            return;
+        }
         payment.setRazorpayPaymentId(razorpayPaymentId);
         payment.setRazorpaySignature(signature);
         payment.setPaymentMethod(method);

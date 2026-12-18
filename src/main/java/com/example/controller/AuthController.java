@@ -26,6 +26,7 @@ import com.example.repository.AdminRepository;
 import com.example.repository.UserRepository;
 import com.example.security.JwtService;
 import com.example.service.GoogleAuthService;
+import com.example.service.PasswordResetService;
 import com.example.service.UserService;
 
 import jakarta.validation.Valid;
@@ -38,6 +39,7 @@ public class AuthController {
     private final UserRepository userRepository;
     private final UserService userService;
     private final GoogleAuthService googleAuthService;
+    private final PasswordResetService passwordResetService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -46,12 +48,14 @@ public class AuthController {
             UserRepository userRepository,
             UserService userService,
             GoogleAuthService googleAuthService,
+            PasswordResetService passwordResetService,
             PasswordEncoder passwordEncoder,
             JwtService jwtService) {
         this.adminRepository = adminRepository;
         this.userRepository = userRepository;
         this.userService = userService;
         this.googleAuthService = googleAuthService;
+        this.passwordResetService = passwordResetService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -92,7 +96,7 @@ public class AuthController {
             if (admin != null
                     && admin.getPassword() != null
                     && passwordEncoder.matches(rawPassword, admin.getPassword())) {
-                String token = jwtService.generateToken(admin.getAdminId(), admin.getEmail(), "ROLE_ADMIN");
+                String token = jwtService.generateToken(admin.getAdminId(), admin.getEmail(), "ROLE_ADMIN", admin.getTokenVersion());
                 Map<String, Object> resp = new HashMap<>();
                 resp.put("success", true);
                 resp.put("role", "ROLE_ADMIN");
@@ -147,7 +151,7 @@ public class AuthController {
             userRepository.save(user);
 
             String role = actualRole.name();
-            String token = jwtService.generateToken(user.getUserId(), user.getEmail(), role);
+            String token = jwtService.generateToken(user.getUserId(), user.getEmail(), role, user.getTokenVersion());
 
             Map<String, Object> resp = new HashMap<>();
             resp.put("success", true);
@@ -164,6 +168,55 @@ public class AuthController {
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("success", false, "message", "Invalid email or password."));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> body) {
+        passwordResetService.requestPasswordReset(body != null ? body.get("email") : null);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "If an account exists with this email address, you will receive a verification code."
+        ));
+    }
+
+    @PostMapping("/validate-otp")
+    public ResponseEntity<?> validateOtp(@RequestBody Map<String, String> body) {
+        String email = body != null ? body.get("email") : null;
+        String otp = body != null ? body.get("otp") : null;
+        boolean valid = passwordResetService.validateOtp(email, otp);
+        if (!valid) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("success", false, "valid", false, "message", "Invalid or expired verification code."));
+        }
+        return ResponseEntity.ok(Map.of("success", true, "valid", true));
+    }
+
+    @PostMapping("/validate-reset-token")
+    public ResponseEntity<?> validateResetToken(@RequestBody Map<String, String> body) {
+        boolean valid = passwordResetService.validateResetToken(body != null ? body.get("token") : null);
+        if (!valid) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("success", false, "valid", false, "message", "Invalid or expired password reset link."));
+        }
+        return ResponseEntity.ok(Map.of("success", true, "valid", true));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> body) {
+        String email = body != null ? body.get("email") : null;
+        String otp = body != null ? body.get("otp") : null;
+        String token = body != null ? body.get("token") : null;
+        String newPassword = body != null ? body.get("newPassword") : null;
+        String confirmPassword = body != null ? body.get("confirmPassword") : null;
+        if (otp != null && !otp.isBlank()) {
+            passwordResetService.resetPasswordWithOtp(email, otp, newPassword, confirmPassword);
+        } else {
+            passwordResetService.resetPassword(token, newPassword, confirmPassword);
+        }
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Your password has been reset successfully. You can now sign in with your new password."
+        ));
     }
 
     @GetMapping("/me")

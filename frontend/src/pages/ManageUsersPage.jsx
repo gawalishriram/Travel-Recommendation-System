@@ -13,6 +13,9 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedUser, setSelectedUser] = useState(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -41,14 +44,31 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
 
   const handleToggleActive = async (u) => {
     const nextActive = !(u.active !== false);
+    const actionLabel = nextActive ? 'activate' : 'suspend';
+    if (!window.confirm(`Are you sure you want to ${actionLabel} ${u.name || u.email}?`)) return;
     try {
       await adminService.toggleUserStatus(u.userId, nextActive, admin.token);
-      showToast(`Account ${nextActive ? 'activated' : 'deactivated'}.`, 'info');
+      showToast(`Account ${nextActive ? 'activated' : 'suspended'}.`, 'info');
       await loadUsers();
     } catch (err) {
       showToast(err.message || 'Status update failed.', 'error');
     }
   };
+
+  const filteredUsers = users.filter((u) => {
+    const q = search.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.mobileNo || '').toLowerCase().includes(q);
+    const isActive = u.active !== false;
+    const matchesStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'ACTIVE' && isActive) ||
+      (statusFilter === 'SUSPENDED' && !isActive);
+    return matchesQuery && matchesStatus;
+  });
 
   const handleDelete = async (userId) => {
     if (!window.confirm('Permanently delete this account?')) return;
@@ -61,18 +81,50 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
     }
   };
 
+  const handleResetPassword = async (u) => {
+    if (!window.confirm(`Send a password reset link to ${u.email}?`)) return;
+    try {
+      const res = await adminService.triggerUserPasswordReset(u.userId, admin.token);
+      showToast(res?.message || `Password reset link sent to ${u.email}.`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to trigger password reset.', 'error');
+    }
+  };
+
   return (
     <AdminLayout
       title={isContributorView ? 'Manage Contributors' : 'Manage Travelers'}
       subtitle={isContributorView ? 'Activate, deactivate, or moderate destination contributors' : 'Inspect and manage traveler accounts'}
     >
       <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="row g-2 mb-3">
+          <div className="col-md-6">
+            <input
+              type="search"
+              className="form-control"
+              placeholder="Search by name, email, or mobile..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="col-md-3">
+            <select
+              className="form-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+          </div>
+        </div>
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
           </div>
-        ) : users.length === 0 ? (
-          <p className="text-muted mb-0">No {isContributorView ? 'contributors' : 'travelers'} registered yet.</p>
+        ) : filteredUsers.length === 0 ? (
+          <p className="text-muted mb-0">No matching {isContributorView ? 'contributors' : 'travelers'} found.</p>
         ) : (
           <div className="table-responsive">
             <table className="table align-middle mb-0">
@@ -88,13 +140,13 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
+                {filteredUsers.map((u) => {
                   const isActive = u.active !== false;
                   return (
                     <tr key={u.userId}>
                       <td className="fw-semibold">{u.name}</td>
                       <td className="small">{u.email}</td>
-                      <td className="small">{u.mobile}</td>
+                      <td className="small">{u.mobile || u.mobileNo || '—'}</td>
                       {isContributorView && <td className="small">{u.organizationName || '—'}</td>}
                       <td className="small text-muted">{u.address}</td>
                       <td>
@@ -106,10 +158,24 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
                         <div className="d-flex gap-2">
                           <button
                             type="button"
+                            className="btn btn-sm btn-outline-primary rounded-pill"
+                            onClick={() => setSelectedUser(u)}
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
                             className={`btn btn-sm rounded-pill ${isActive ? 'btn-outline-warning' : 'btn-outline-success'}`}
                             onClick={() => handleToggleActive(u)}
                           >
                             {isActive ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline-secondary btn-sm rounded-pill"
+                            onClick={() => handleResetPassword(u)}
+                          >
+                            Reset Password
                           </button>
                           <button
                             type="button"
@@ -140,6 +206,50 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
           </div>
         )}
       </div>
+
+      {selectedUser && (
+        <div className="modal d-block" style={{ background: 'rgba(0,0,0,0.5)' }} tabIndex="-1">
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content rounded-4 border-0 shadow">
+              <div className="modal-header border-bottom">
+                <h5 className="modal-title fw-bold">
+                  {isContributorView ? 'Contributor Profile' : 'Traveler Profile'}
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setSelectedUser(null)} />
+              </div>
+              <div className="modal-body">
+                <dl className="row mb-0 small">
+                  <dt className="col-sm-4 text-muted">Name</dt>
+                  <dd className="col-sm-8 fw-semibold">{selectedUser.name || '—'}</dd>
+                  <dt className="col-sm-4 text-muted">Email</dt>
+                  <dd className="col-sm-8">{selectedUser.email || '—'}</dd>
+                  <dt className="col-sm-4 text-muted">Mobile</dt>
+                  <dd className="col-sm-8">{selectedUser.mobile || selectedUser.mobileNo || '—'}</dd>
+                  <dt className="col-sm-4 text-muted">Address</dt>
+                  <dd className="col-sm-8">{selectedUser.address || '—'}</dd>
+                  {isContributorView && (
+                    <>
+                      <dt className="col-sm-4 text-muted">Organization</dt>
+                      <dd className="col-sm-8">{selectedUser.organizationName || '—'}</dd>
+                    </>
+                  )}
+                  <dt className="col-sm-4 text-muted">Status</dt>
+                  <dd className="col-sm-8">
+                    <span className={`badge rounded-pill ${selectedUser.active !== false ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
+                      {selectedUser.active !== false ? 'Active' : 'Suspended'}
+                    </span>
+                  </dd>
+                </dl>
+              </div>
+              <div className="modal-footer border-top">
+                <button type="button" className="btn btn-secondary btn-sm rounded-pill px-3" onClick={() => setSelectedUser(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

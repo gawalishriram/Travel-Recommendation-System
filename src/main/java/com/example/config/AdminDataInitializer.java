@@ -26,22 +26,28 @@ public class AdminDataInitializer {
             AdminRepository adminRepository,
             PasswordEncoder passwordEncoder,
             @Value("${app.admin.bootstrap-email:}") String adminEmail,
-            @Value("${app.admin.bootstrap-password:}") String adminPassword) {
+            @Value("${app.admin.bootstrap-password:}") String adminPassword,
+            @Value("${ADMIN_INITIAL_PASSWORD:}") String initialAdminPassword) {
 
         return args -> {
-            if (adminEmail == null || adminEmail.isBlank()
-                    || adminPassword == null || adminPassword.isBlank()) {
+            String targetEmail = (adminEmail != null && !adminEmail.isBlank())
+                    ? adminEmail.trim().toLowerCase()
+                    : "gawalishriram8@gmail.com";
+            String targetPassword = (adminPassword != null && !adminPassword.isBlank())
+                    ? adminPassword.trim()
+                    : (initialAdminPassword != null ? initialAdminPassword.trim() : "");
+
+            if (targetPassword.isBlank()) {
                 return;
             }
 
-            String normalizedEmail = adminEmail.trim().toLowerCase();
-            if (adminRepository.findByEmail(normalizedEmail).isEmpty()) {
+            if (adminRepository.findByEmail(targetEmail).isEmpty()) {
                 Admin admin = new Admin();
-                admin.setEmail(normalizedEmail);
-                admin.setPassword(passwordEncoder.encode(adminPassword.trim()));
+                admin.setEmail(targetEmail);
+                admin.setPassword(passwordEncoder.encode(targetPassword));
                 admin.setRole("ROLE_ADMIN");
                 adminRepository.save(admin);
-                log.info("Bootstrapped configured administrator account: {}", normalizedEmail);
+                log.info("Bootstrapped configured administrator account: {}", targetEmail);
             }
         };
     }

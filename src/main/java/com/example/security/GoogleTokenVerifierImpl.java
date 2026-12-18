@@ -17,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +36,7 @@ import io.jsonwebtoken.LocatorAdapter;
 @Component
 public class GoogleTokenVerifierImpl implements GoogleTokenVerifier {
 
+    private static final Logger log = LoggerFactory.getLogger(GoogleTokenVerifierImpl.class);
     private static final String GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
     private static final Set<String> VALID_ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
 
@@ -70,6 +73,7 @@ public class GoogleTokenVerifierImpl implements GoogleTokenVerifier {
 
         try {
             Claims claims = Jwts.parser()
+                    .clockSkewSeconds(120)
                     .keyLocator(new LocatorAdapter<Key>() {
                         @Override
                         protected Key locate(JwsHeader header) {
@@ -112,8 +116,16 @@ public class GoogleTokenVerifierImpl implements GoogleTokenVerifier {
                     picture != null ? picture.trim() : null
             );
         } catch (InvalidCredentialsException | BadRequestException ex) {
+            log.warn("Google token verification rejected: {}", ex.getMessage());
             throw ex;
+        } catch (io.jsonwebtoken.ExpiredJwtException ex) {
+            log.warn("Google token expired: {}", ex.getMessage());
+            throw new InvalidCredentialsException("Google sign-in token has expired. Please try again.");
+        } catch (io.jsonwebtoken.security.SignatureException ex) {
+            log.warn("Google token signature invalid: {}", ex.getMessage());
+            throw new InvalidCredentialsException("Invalid Google sign-in token signature.");
         } catch (Exception ex) {
+            log.warn("Google token verification failed ({}): {}", ex.getClass().getSimpleName(), ex.getMessage());
             throw new InvalidCredentialsException("Invalid or expired Google sign-in token.");
         }
     }

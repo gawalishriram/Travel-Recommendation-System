@@ -13,6 +13,7 @@ public class AdminDashboardResponse {
     private long totalDestinations;
     private long totalApprovedDestinations;
     private long pendingDestinations;
+    private long rejectedDestinations;
 
     private long totalPackages;
     private long approvedPackages;
@@ -24,6 +25,7 @@ public class AdminDashboardResponse {
     private long pendingRefunds;
 
     private long successfulPayments;
+    private long pendingPayments;
     private long failedPayments;
     private BigDecimal totalRevenue;
 
@@ -36,6 +38,22 @@ public class AdminDashboardResponse {
     private List<Map<String, Object>> monthlyRevenue;
     private List<Map<String, Object>> popularDestinations;
     private List<Map<String, Object>> bookingStatusDistribution;
+
+    public long getRejectedDestinations() {
+        return rejectedDestinations;
+    }
+
+    public void setRejectedDestinations(long rejectedDestinations) {
+        this.rejectedDestinations = rejectedDestinations;
+    }
+
+    public long getPendingPayments() {
+        return pendingPayments;
+    }
+
+    public void setPendingPayments(long pendingPayments) {
+        this.pendingPayments = pendingPayments;
+    }
 
     public AdminDashboardResponse() {
     }

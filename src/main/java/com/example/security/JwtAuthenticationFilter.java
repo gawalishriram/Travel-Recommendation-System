@@ -56,6 +56,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             Integer userId = jwtService.extractUserId(token);
             String role = jwtService.extractRole(token);
+            int tokenVersion = jwtService.extractTokenVersion(token);
 
             if (userId != null && role != null && !role.isBlank()
                     && SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -64,13 +65,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 boolean accountValid;
                 if ("ROLE_ADMIN".equals(authorityName)) {
-                    accountValid = adminRepository.existsById(userId)
-                            || userRepository.findById(userId)
-                                    .map(u -> u.isActive() && "ROLE_ADMIN".equals(u.getRole().name()))
-                                    .orElse(false);
+                    accountValid = adminRepository.findById(userId)
+                            .map(a -> a.getTokenVersion() == tokenVersion)
+                            .orElseGet(() -> userRepository.findById(userId)
+                                    .map(u -> u.isActive()
+                                            && "ROLE_ADMIN".equals(u.getRole().name())
+                                            && u.getTokenVersion() == tokenVersion)
+                                    .orElse(false));
                 } else {
                     accountValid = userRepository.findById(userId)
-                            .map(u -> u.isActive() && u.getRole().name().equals(authorityName))
+                            .map(u -> u.isActive()
+                                    && u.getRole().name().equals(authorityName)
+                                    && u.getTokenVersion() == tokenVersion)
                             .orElse(false);
                 }
 

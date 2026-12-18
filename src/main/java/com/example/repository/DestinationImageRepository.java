@@ -12,5 +12,8 @@ public interface DestinationImageRepository extends JpaRepository<DestinationIma
 
     List<DestinationImage> findByDestination_DestinationIdOrderByDisplayOrderAscImageIdAsc(Integer destinationId);
 
+    List<DestinationImage> findByDestination_DestinationIdInOrderByDestination_DestinationIdAscDisplayOrderAscImageIdAsc(
+            List<Integer> destinationIds);
+
     void deleteByDestination_DestinationId(Integer destinationId);
 }

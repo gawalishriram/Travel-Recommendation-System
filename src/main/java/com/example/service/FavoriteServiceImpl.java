@@ -10,7 +10,6 @@ import com.example.exception.DestinationNotFoundException;
 import com.example.exception.UserNotFoundException;
 import com.example.model.Destination;
 import com.example.model.Favorite;
-import com.example.model.User;
 import com.example.repository.DestinationRepository;
 import com.example.repository.FavoriteRepository;
 import com.example.repository.UserRepository;
@@ -34,16 +33,13 @@ public class FavoriteServiceImpl implements FavoriteService {
     @Override
     @Transactional
     public void addFavorite(Integer userId, Integer destinationId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException("User not found"));
-
-        Destination destination = destinationRepository.findById(destinationId)
-                .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
-
-        if (!favoriteRepository.existsByUserAndDestination(user, destination)) {
-            Favorite favorite = new Favorite(user, destination);
-            favoriteRepository.save(favorite);
+        if (!userRepository.existsById(userId)) {
+            throw new UserNotFoundException("User not found");
         }
+        if (!destinationRepository.existsById(destinationId)) {
+            throw new DestinationNotFoundException("Destination not found");
+        }
+        favoriteRepository.insertFavoriteIfAbsent(userId, destinationId);
     }
 
     @Override
@@ -53,6 +49,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<FavoriteDTO> getUserFavorites(Integer userId) {
         return favoriteRepository.findByUser_UserIdOrderByCreatedAtDesc(userId)
                 .stream()

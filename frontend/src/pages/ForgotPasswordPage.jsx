@@ -1,75 +1,98 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/authService';
 import AlertBanner from '../components/AlertBanner';
 import '../styles/auth.css';
 
+function evaluateStrength(password) {
+  if (!password) return { label: '', color: 'secondary', pct: 0 };
+  let score = 0;
+  if (password.length >= 6) score += 1;
+  if (password.length >= 8) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/\d/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+
+  if (score <= 2) return { label: 'Weak (use 8+ chars with numbers & symbols)', color: 'danger', pct: 33 };
+  if (score <= 3) return { label: 'Fair (add uppercase/symbols to strengthen)', color: 'warning', pct: 66 };
+  return { label: 'Strong password', color: 'success', pct: 100 };
+}
+
 export default function ForgotPasswordPage() {
-  const [step, setStep] = useState(1); // 1: request OTP, 2: reset password, 3: done
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const isAdminPortal = (searchParams.get('portal') || '').toLowerCase() === 'admin';
+  const backLoginPath = isAdminPortal ? '/admin/login' : '/login';
+
+  const [step, setStep] = useState(1); // 1: email, 2: verify OTP, 3: new password, 4: success
   const [email, setEmail] = useState('');
-  const [token, setToken] = useState('');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [showNewPass, setShowNewPass] = useState(false);
-  const [showConfirmPass, setShowConfirmPass] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [alert, setAlert] = useState(null);
-  const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
-    if (resendSeconds <= 0) return;
+    if (resendSeconds <= 0) return undefined;
     const timer = setInterval(() => {
       setResendSeconds((s) => Math.max(0, s - 1));
     }, 1000);
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  const handleRequestOtp = async (e) => {
-    e.preventDefault();
-    setAlert(null);
-    const cleanEmail = email.trim().toLowerCase();
-
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setAlert({ type: 'danger', text: 'Please enter a valid registered email address.' });
-      return;
-    }
-
+  const requestOtp = async (cleanEmail) => {
     setLoading(true);
+    setAlert(null);
     try {
-      await authService.forgotPassword(cleanEmail);
+      const data = await authService.forgotPassword(cleanEmail);
       setEmail(cleanEmail);
       setStep(2);
       setResendSeconds(60);
       setAlert({
         type: 'success',
-        text: `A 6-digit verification code has been dispatched to ${cleanEmail}. Check your inbox or spam folder.`,
+        text:
+          data?.message ||
+          'If an account exists with this email address, you will receive a verification code.',
       });
     } catch (err) {
       setAlert({
         type: 'danger',
-        text: err.message || 'No account found with this email address.',
+        text: err.message || 'Unable to process password reset request. Please try again.',
       });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResend = async () => {
-    if (resendSeconds > 0 || !email) return;
-    setAlert(null);
+  const handleRequestOtp = async (e) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAlert({ type: 'danger', text: 'Please enter a valid registered email address.' });
+      return;
+    }
+    await requestOtp(cleanEmail);
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    const cleanOtp = otp.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setAlert({ type: 'danger', text: 'Please enter the 6-digit verification code sent to your email.' });
+      return;
+    }
     setLoading(true);
+    setAlert(null);
     try {
-      await authService.forgotPassword(email);
-      setResendSeconds(60);
-      setAlert({
-        type: 'success',
-        text: 'A new verification code has been dispatched to your email.',
-      });
+      await authService.validateOtp(email, cleanOtp);
+      setStep(3);
     } catch (err) {
       setAlert({
         type: 'danger',
-        text: err.message || 'Failed to resend verification code.',
+        text: err.message || 'Invalid or expired verification code. Please try again or request a new code.',
       });
     } finally {
       setLoading(false);
@@ -79,49 +102,38 @@ export default function ForgotPasswordPage() {
   const handleResetPassword = async (e) => {
     e.preventDefault();
     setAlert(null);
-
-    const cleanToken = token.trim();
-    if (!cleanToken || cleanToken.length < 4) {
-      setAlert({
-        type: 'danger',
-        text: 'Please enter the valid verification code received on your email.',
-      });
+    if (newPassword.length < 6) {
+      setAlert({ type: 'danger', text: 'Password must be at least 6 characters long.' });
       return;
     }
-    if (!newPassword || newPassword.length < 6) {
-      setAlert({ type: 'danger', text: 'Password must be at least 6 characters.' });
+    if (newPassword !== confirmPassword) {
+      setAlert({ type: 'danger', text: 'Passwords do not match.' });
       return;
     }
-    if (newPassword !== confirmNewPassword) {
-      setAlert({ type: 'danger', text: 'Passwords do not match. Please re-enter.' });
-      return;
-    }
-
     setLoading(true);
     try {
-      const data = await authService.resetPassword({
+      await authService.resetPassword({
         email,
-        token: cleanToken,
+        otp: otp.trim(),
         newPassword,
+        confirmPassword,
       });
-      setSuccessMessage(
-        data?.message ||
-          'Your password has been changed. You can now log in with your new password.'
-      );
-      setStep(3);
-      setAlert(null);
+      setStep(4);
+      setTimeout(() => navigate(backLoginPath, { replace: true }), 1800);
     } catch (err) {
       setAlert({
         type: 'danger',
-        text: err.message || 'Invalid or expired verification code.',
+        text: err.message || 'Unable to reset password. Your code may have expired.',
       });
     } finally {
       setLoading(false);
     }
   };
 
+  const strength = evaluateStrength(newPassword);
+
   return (
-    <div className="auth-page-wrapper">
+    <div className={`auth-page-wrapper ${isAdminPortal ? 'theme-admin' : ''}`}>
       <div className="card border-0 shadow-lg rounded-4 p-4 p-md-5 text-dark" style={{ maxWidth: 480, width: '100%' }}>
         <div className="text-center mb-4">
           <div
@@ -130,41 +142,44 @@ export default function ForgotPasswordPage() {
               width: 68,
               height: 68,
               borderRadius: '20px',
-              background: 'linear-gradient(135deg, #0062ff, #00c6ff)',
+              background: isAdminPortal
+                ? 'linear-gradient(135deg, #0f172a, #0f766e)'
+                : 'linear-gradient(135deg, #0062ff, #00c6ff)',
               fontSize: 28,
             }}
           >
-            <i className="fa-solid fa-key" />
+            <i className={`fa-solid ${step === 4 ? 'fa-circle-check' : step === 2 ? 'fa-envelope-open-text' : 'fa-key'}`} />
           </div>
-          <h3 className="fw-bold mb-1">Reset Your Password</h3>
+          <h3 className="fw-bold mb-1">Forgot Password</h3>
           <p className="text-muted small mb-0">
-            {step === 1 && 'Enter your registered email to receive a 6-digit OTP'}
-            {step === 2 && 'Enter the verification code and choose a new password'}
-            {step === 3 && 'Your account security has been updated'}
+            {step === 1 && 'Enter your registered email to receive a 6-digit verification code'}
+            {step === 2 && `Enter the 6-digit code sent to ${email}`}
+            {step === 3 && 'Choose a strong new password for your account'}
+            {step === 4 && 'Your password has been updated successfully'}
           </p>
         </div>
 
         <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
         {step === 1 && (
-          <form onSubmit={handleRequestOtp}>
+          <form onSubmit={handleRequestOtp} noValidate>
             <div className="mb-3">
-              <label className="form-label fw-semibold">Registered Email Address</label>
+              <label className="form-label fw-semibold" htmlFor="forgotEmail">
+                Registered Email Address
+              </label>
               <input
+                id="forgotEmail"
                 type="email"
                 className="form-control form-control-lg rounded-3"
-                placeholder="you@example.com"
+                placeholder={isAdminPortal ? 'admin@travelai.com' : 'you@example.com'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
                 required
               />
             </div>
 
-            <button
-              type="submit"
-              className="btn btn-auth-submit"
-              disabled={loading}
-            >
+            <button type="submit" className="btn btn-auth-submit" disabled={loading}>
               {loading ? (
                 <>
                   <i className="fa-solid fa-spinner fa-spin me-2" /> Sending Verification Code...
@@ -179,87 +194,45 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === 2 && (
-          <form onSubmit={handleResetPassword}>
-            <div className="alert alert-success py-2 px-3 mb-3 small">
-              <i className="fa-solid fa-envelope-circle-check me-1" /> Verification code sent to{' '}
-              <strong>{email}</strong>
-            </div>
-
+          <form onSubmit={handleVerifyOtp} noValidate>
             <div className="mb-3">
-              <label className="form-label fw-semibold">Verification Code (OTP)</label>
+              <label className="form-label fw-semibold" htmlFor="otpInput">
+                6-Digit Verification Code
+              </label>
               <input
+                id="otpInput"
                 type="text"
-                className="form-control form-control-lg rounded-3"
-                placeholder="Enter 6-digit code"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
+                inputMode="numeric"
+                maxLength={6}
+                className="form-control form-control-lg rounded-3 text-center fw-bold"
+                style={{ letterSpacing: '6px' }}
+                placeholder="000000"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 required
               />
-            </div>
-
-            <div className="mb-3">
-              <label className="form-label fw-semibold">New Password</label>
-              <div className="input-group">
-                <input
-                  type={showNewPass ? 'text' : 'password'}
-                  className="form-control form-control-lg"
-                  placeholder="Min 6 characters"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  required
-                />
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setShowNewPass((v) => !v)}
-                >
-                  <i className={`fa-solid ${showNewPass ? 'fa-eye-slash' : 'fa-eye'}`} />
-                </button>
-              </div>
-            </div>
-
-            <div className="mb-3">
-              <label className="form-label fw-semibold">Confirm New Password</label>
-              <div className="input-group">
-                <input
-                  type={showConfirmPass ? 'text' : 'password'}
-                  className="form-control form-control-lg"
-                  placeholder="Re-enter new password"
-                  value={confirmNewPassword}
-                  onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  required
-                />
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setShowConfirmPass((v) => !v)}
-                >
-                  <i className={`fa-solid ${showConfirmPass ? 'fa-eye-slash' : 'fa-eye'}`} />
-                </button>
-              </div>
+              <small className="text-muted d-block mt-1">
+                Code expires in 15 minutes and can only be used once.
+              </small>
             </div>
 
             <button type="submit" className="btn btn-auth-submit mb-3" disabled={loading}>
               {loading ? (
                 <>
-                  <i className="fa-solid fa-spinner fa-spin me-2" /> Updating Password...
+                  <i className="fa-solid fa-spinner fa-spin me-2" /> Verifying Code...
                 </>
               ) : (
-                <>
-                  <i className="fa-solid fa-check me-2" /> Update Password
-                </>
+                'Verify Code'
               )}
             </button>
 
-            <div className="d-flex justify-content-between align-items-center">
+            <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
               <button
                 type="button"
                 className="btn btn-link btn-sm text-decoration-none p-0"
                 onClick={() => {
                   setStep(1);
-                  setToken('');
-                  setNewPassword('');
-                  setConfirmNewPassword('');
+                  setOtp('');
                   setAlert(null);
                 }}
               >
@@ -270,36 +243,106 @@ export default function ForgotPasswordPage() {
                 type="button"
                 className="btn btn-outline-primary btn-sm rounded-pill px-3"
                 disabled={resendSeconds > 0 || loading}
-                onClick={handleResend}
+                onClick={() => requestOtp(email)}
               >
-                {resendSeconds > 0 ? (
-                  <>
-                    <i className="fa-solid fa-clock me-1" /> Resend in {resendSeconds}s
-                  </>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-rotate-right me-1" /> Resend Code
-                  </>
-                )}
+                {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend Code'}
               </button>
             </div>
           </form>
         )}
 
         {step === 3 && (
-          <div className="text-center py-3">
-            <i className="fa-solid fa-circle-check text-success fa-3x mb-3" />
-            <h4 className="fw-bold text-success mb-2">Password Reset Successful!</h4>
-            <p className="text-muted mb-4">{successMessage}</p>
-            <Link to="/login" className="btn btn-auth-submit d-inline-flex align-items-center justify-content-center">
-              <i className="fa-solid fa-right-to-bracket me-2" /> Proceed to Login
+          <form onSubmit={handleResetPassword} noValidate>
+            <div className="mb-3">
+              <label className="form-label fw-semibold small" htmlFor="newPass">
+                New Password
+              </label>
+              <div className="input-group">
+                <input
+                  id="newPass"
+                  type={showNew ? 'text' : 'password'}
+                  className="form-control"
+                  placeholder="At least 6 characters"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setShowNew((v) => !v)}
+                  aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                >
+                  <i className={`fa-solid ${showNew ? 'fa-eye-slash' : 'fa-eye'}`} />
+                </button>
+              </div>
+              {newPassword && (
+                <div className="mt-2">
+                  <div className="progress" style={{ height: 5 }}>
+                    <div
+                      className={`progress-bar bg-${strength.color}`}
+                      style={{ width: `${strength.pct}%` }}
+                    />
+                  </div>
+                  <small className={`text-${strength.color} d-block mt-1`}>
+                    {strength.label}
+                  </small>
+                </div>
+              )}
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label fw-semibold small" htmlFor="confirmPass">
+                Confirm New Password
+              </label>
+              <div className="input-group">
+                <input
+                  id="confirmPass"
+                  type={showConfirm ? 'text' : 'password'}
+                  className="form-control"
+                  placeholder="Re-enter new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setShowConfirm((v) => !v)}
+                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  <i className={`fa-solid ${showConfirm ? 'fa-eye-slash' : 'fa-eye'}`} />
+                </button>
+              </div>
+              {confirmPassword && confirmPassword !== newPassword && (
+                <small className="text-danger d-block mt-1">
+                  Passwords do not match.
+                </small>
+              )}
+            </div>
+
+            <button type="submit" className="btn btn-auth-submit" disabled={loading}>
+              {loading ? 'Resetting Password...' : 'Reset Password'}
+            </button>
+          </form>
+        )}
+
+        {step === 4 && (
+          <div className="text-center py-2">
+            <div className="alert alert-success small mb-3">
+              Your password has been reset successfully. Redirecting to login...
+            </div>
+            <Link to={backLoginPath} className="btn btn-primary rounded-pill px-4">
+              {isAdminPortal ? 'Proceed to Admin Login' : 'Proceed to Login'}
             </Link>
           </div>
         )}
 
-        <div className="text-center mt-4 pt-3 border-top">
-          <Link to="/login" className="small text-decoration-none fw-semibold me-3">
-            Back to Login
+        <div className="text-center mt-4 pt-3 border-top d-flex justify-content-center gap-3 flex-wrap">
+          <Link to={backLoginPath} className="small text-decoration-none fw-semibold">
+            {isAdminPortal ? 'Back to Admin Login' : 'Back to Login'}
           </Link>
           <Link to="/" className="small text-muted text-decoration-none">
             Home Portal

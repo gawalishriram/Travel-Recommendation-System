@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,21 +17,27 @@ import com.example.model.Destination;
 @Repository
 public interface DestinationRepository extends JpaRepository<Destination, Integer> {
 
+    @EntityGraph(attributePaths = {"createdBy"})
     List<Destination> findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus status);
 
+    @EntityGraph(attributePaths = {"createdBy"})
     List<Destination> findByApprovalStatusOrderByCreatedAtDesc(ApprovalStatus status);
 
     long countByApprovalStatus(ApprovalStatus status);
 
     long countByApprovalStatusAndActiveTrue(ApprovalStatus status);
 
+    @EntityGraph(attributePaths = {"createdBy"})
     List<Destination> findByCreatedBy_UserIdOrderByCreatedAtDesc(Integer userId);
 
+    @EntityGraph(attributePaths = {"createdBy"})
     List<Destination> findByCreatedBy_UserIdAndApprovalStatusOrderByCreatedAtDesc(
             Integer userId, ApprovalStatus status);
 
+    @EntityGraph(attributePaths = {"createdBy"})
     List<Destination> findByHasPendingUpdateTrueOrderByUpdatedAtDesc();
 
+    @EntityGraph(attributePaths = {"createdBy"})
     @Query("SELECT d FROM Destination d WHERE " +
            "d.approvalStatus = com.example.enums.ApprovalStatus.APPROVED AND " +
            "(d.active IS NULL OR d.active = true) AND " +
@@ -68,6 +75,7 @@ public interface DestinationRepository extends JpaRepository<Destination, Intege
             Pageable pageable
     );
 
+    @EntityGraph(attributePaths = {"createdBy"})
     @Query("SELECT d FROM Destination d WHERE " +
            "d.approvalStatus = com.example.enums.ApprovalStatus.APPROVED AND " +
            "(d.active IS NULL OR d.active = true) AND " +

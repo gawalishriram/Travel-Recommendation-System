@@ -108,7 +108,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         User saved = userRepository.save(user);
 
         String role = saved.getRole().name();
-        String token = jwtService.generateToken(saved.getUserId(), saved.getEmail(), role);
+        String token = jwtService.generateToken(saved.getUserId(), saved.getEmail(), role, saved.getTokenVersion());
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("success", true);

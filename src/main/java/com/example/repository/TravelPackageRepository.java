@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,19 +17,24 @@ import com.example.model.TravelPackage;
 @Repository
 public interface TravelPackageRepository extends JpaRepository<TravelPackage, Integer> {
 
+    @EntityGraph(attributePaths = {"destination", "createdBy"})
     List<TravelPackage> findByDestination_DestinationIdAndApprovalStatusAndActiveTrueOrderByPricePerPersonAsc(
             Integer destinationId, ApprovalStatus status);
 
+    @EntityGraph(attributePaths = {"destination", "createdBy"})
     List<TravelPackage> findByCreatedBy_UserIdOrderByCreatedAtDesc(Integer userId);
 
+    @EntityGraph(attributePaths = {"destination", "createdBy"})
     List<TravelPackage> findByApprovalStatusOrderByCreatedAtDesc(ApprovalStatus status);
 
     long countByApprovalStatus(ApprovalStatus status);
 
     long countByApprovalStatusAndActiveTrue(ApprovalStatus status);
 
+    @EntityGraph(attributePaths = {"destination", "createdBy"})
     List<TravelPackage> findByHasPendingUpdateTrueOrderByUpdatedAtDesc();
 
+    @EntityGraph(attributePaths = {"destination", "createdBy"})
     @Query("SELECT p FROM TravelPackage p " +
            "JOIN p.destination d " +
            "WHERE p.approvalStatus = com.example.enums.ApprovalStatus.APPROVED " +

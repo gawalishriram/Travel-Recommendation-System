@@ -31,7 +31,7 @@ export function AdminRoute({ children }) {
 
   if (!isAdminAuthenticated) {
     const target = encodeURIComponent(`${location.pathname}${location.search}`);
-    return <Navigate to={`/login?role=admin&redirect=${target}&msg=auth_required`} replace />;
+    return <Navigate to={`/admin/login?redirect=${target}&msg=auth_required`} replace />;
   }
 
   return children;

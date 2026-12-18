@@ -23,8 +23,9 @@ import jakarta.persistence.Table;
 @Table(
     name = "users",
     indexes = {
-        @Index(name = "idx_users_role", columnList = "role"),
-        @Index(name = "idx_users_active", columnList = "active")
+        @Index(name = "idx_users_role_active_created", columnList = "role,active,created_at"),
+        @Index(name = "idx_users_active", columnList = "active"),
+        @Index(name = "idx_users_last_login", columnList = "last_login_at")
     }
 )
 public class User {
@@ -108,6 +109,9 @@ public class User {
 
     @Column(name = "reset_token_expiry")
     private Timestamp resetTokenExpiry;
+
+    @Column(name = "token_version")
+    private Integer tokenVersion = 0;
 
     public User() {
     }
@@ -330,5 +334,13 @@ public class User {
 
     public void setProfileImageUrl(String profileImageUrl) {
         this.profileImageUrl = profileImageUrl;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion != null ? tokenVersion : 0;
+    }
+
+    public void setTokenVersion(Integer tokenVersion) {
+        this.tokenVersion = tokenVersion != null ? tokenVersion : 0;
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { contributorService } from '../services/contributorService';
 import { useAuth } from '../context/AuthContext';
@@ -17,28 +17,29 @@ export default function ContributorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [alert, setAlert] = useState(null);
 
-  useEffect(() => {
-    let active = true;
+  const fetchDashboard = useCallback(() => {
     setLoading(true);
+    setAlert(null);
     contributorService
       .getDashboard(contributor?.token)
       .then((res) => {
-        if (active) setData(res);
+        setData(res);
       })
       .catch((err) => {
         if (err.status === 401 || err.status === 403) {
           logoutContributor();
           return;
         }
-        if (active) setAlert({ type: 'danger', text: err.message || 'Unable to load dashboard.' });
+        setAlert({ type: 'danger', text: err.message || 'Unable to load dashboard.' });
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      active = false;
-    };
   }, [contributor?.token, logoutContributor]);
+
+  useEffect(() => {
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const stats = [
     { label: 'Total Destinations', value: data?.totalDestinations ?? 0, icon: 'fa-earth-asia', color: 'primary' },
@@ -69,6 +70,13 @@ export default function ContributorDashboardPage() {
       </div>
 
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-4" />
+      {alert && (
+        <div className="mb-4">
+          <button type="button" className="btn btn-outline-primary btn-sm rounded-pill" onClick={fetchDashboard}>
+            <i className="fa-solid fa-rotate-right me-1" /> Retry Loading Dashboard
+          </button>
+        </div>
+      )}
 
       <div className="row g-3 mb-4">
         {stats.map((s) => (

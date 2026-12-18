@@ -52,7 +52,8 @@ public class AdminServiceImpl implements AdminService {
         String token = jwtService.generateToken(
                 admin.getAdminId(),
                 admin.getEmail(),
-                "ROLE_ADMIN"
+                "ROLE_ADMIN",
+                admin.getTokenVersion()
         );
 
         return new AdminLoginResponse(

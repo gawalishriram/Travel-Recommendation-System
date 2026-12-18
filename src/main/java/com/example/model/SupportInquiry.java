@@ -9,10 +9,16 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "support_inquiries")
+@Table(
+    name = "support_inquiries",
+    indexes = {
+        @Index(name = "idx_inquiry_status_created", columnList = "status,created_at")
+    }
+)
 public class SupportInquiry {
 
     @Id

@@ -31,10 +31,10 @@ import jakarta.persistence.Table;
 @Table(
     name = "destinations",
     indexes = {
-        @Index(name = "idx_dest_status_active", columnList = "approval_status,active"),
+        @Index(name = "idx_dest_status_active_pop_rating", columnList = "approval_status,active,popularity_score,rating"),
         @Index(name = "idx_dest_category", columnList = "category"),
         @Index(name = "idx_dest_country_state", columnList = "country,state"),
-        @Index(name = "idx_dest_created_by", columnList = "created_by_user_id")
+        @Index(name = "idx_dest_created_by_created", columnList = "created_by_user_id,created_at")
     }
 )
 public class Destination {

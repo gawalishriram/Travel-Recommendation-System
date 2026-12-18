@@ -16,7 +16,7 @@ export default function AdminLayout({
 
   const handleLogout = () => {
     logoutAdmin();
-    navigate('/login?role=admin', { replace: true });
+    navigate('/admin/login', { replace: true });
   };
 
   return (
@@ -97,6 +97,26 @@ export default function AdminLayout({
         <NavLink to="/admin/inquiries" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-envelope-open-text" />
           <span>Support Inquiries</span>
+        </NavLink>
+
+        <NavLink to="/admin/notifications" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-bell" />
+          <span>Notifications</span>
+        </NavLink>
+
+        <NavLink to="/admin/reports" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-chart-pie" />
+          <span>Reports & Analytics</span>
+        </NavLink>
+
+        <NavLink to="/admin/audit-logs" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-clock-rotate-left" />
+          <span>Admin Activity Logs</span>
+        </NavLink>
+
+        <NavLink to="/admin/settings" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-sliders" />
+          <span>Platform Settings</span>
         </NavLink>
 
         <NavLink to="/admin/profile" onClick={() => setSidebarOpen(false)}>

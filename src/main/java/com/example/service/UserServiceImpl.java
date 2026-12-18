@@ -184,7 +184,7 @@ public class UserServiceImpl implements UserService {
         userRepository.save(user);
 
         String roleName = user.getRole().name();
-        String token = jwtService.generateToken(user.getUserId(), user.getEmail(), roleName);
+        String token = jwtService.generateToken(user.getUserId(), user.getEmail(), roleName, user.getTokenVersion());
 
         LoginResponse response = new LoginResponse(
                 true,
@@ -321,6 +321,9 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
         user.setActive(active);
+        if (!active) {
+            user.setTokenVersion(user.getTokenVersion() + 1);
+        }
         userRepository.save(user);
     }
 

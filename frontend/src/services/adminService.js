@@ -22,6 +22,12 @@ export const adminService = {
       token,
     }),
 
+  triggerUserPasswordReset: (userId, token) =>
+    apiRequest(`/users/admin/${userId}/reset-password`, {
+      method: 'POST',
+      token,
+    }),
+
   getAllDestinations: (token) => apiRequest('/admin/destinations', { token }),
 
   getPendingDestinations: (token) =>

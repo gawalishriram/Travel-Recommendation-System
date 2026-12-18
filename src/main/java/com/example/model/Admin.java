@@ -32,6 +32,9 @@ public class Admin {
     @Column(name = "reset_token_expiry")
     private Timestamp resetTokenExpiry;
 
+    @Column(name = "token_version")
+    private Integer tokenVersion = 0;
+
     public Admin() {
     }
 
@@ -93,5 +96,13 @@ public class Admin {
 
     public void setResetTokenExpiry(Timestamp resetTokenExpiry) {
         this.resetTokenExpiry = resetTokenExpiry;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion != null ? tokenVersion : 0;
+    }
+
+    public void setTokenVersion(Integer tokenVersion) {
+        this.tokenVersion = tokenVersion != null ? tokenVersion : 0;
     }
 }

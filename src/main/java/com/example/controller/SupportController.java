@@ -20,6 +20,7 @@ import com.example.exception.BadRequestException;
 import com.example.exception.ResourceNotFoundException;
 import com.example.model.SupportInquiry;
 import com.example.repository.SupportInquiryRepository;
+import com.example.repository.UserRepository;
 import com.example.service.NotificationService;
 
 import jakarta.validation.Valid;
@@ -28,12 +29,15 @@ import jakarta.validation.Valid;
 public class SupportController {
 
     private final SupportInquiryRepository inquiryRepository;
+    private final UserRepository userRepository;
     private final NotificationService notificationService;
 
     public SupportController(
             SupportInquiryRepository inquiryRepository,
+            UserRepository userRepository,
             NotificationService notificationService) {
         this.inquiryRepository = inquiryRepository;
+        this.userRepository = userRepository;
         this.notificationService = notificationService;
     }
 
@@ -49,10 +53,17 @@ public class SupportController {
         inquiry.setMessage(request.getMessage().trim());
         inquiry.setStatus("OPEN");
         if (auth != null && auth.getName() != null) {
-            try {
-                inquiry.setUserId(Integer.valueOf(auth.getName()));
-            } catch (NumberFormatException ignored) {
-                // anonymous or non-numeric principal
+            boolean isAdmin = auth.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+            if (!isAdmin) {
+                try {
+                    Integer parsedUserId = Integer.valueOf(auth.getName());
+                    if (userRepository.existsById(parsedUserId)) {
+                        inquiry.setUserId(parsedUserId);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // anonymous or non-numeric principal
+                }
             }
         }
 

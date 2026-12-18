@@ -12,5 +12,8 @@ public interface PackageImageRepository extends JpaRepository<PackageImage, Inte
 
     List<PackageImage> findByTravelPackage_PackageIdOrderByDisplayOrderAscImageIdAsc(Integer packageId);
 
+    List<PackageImage> findByTravelPackage_PackageIdInOrderByTravelPackage_PackageIdAscDisplayOrderAscImageIdAsc(
+            List<Integer> packageIds);
+
     void deleteByTravelPackage_PackageId(Integer packageId);
 }

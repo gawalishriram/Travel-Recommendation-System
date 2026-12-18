@@ -5,8 +5,12 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -98,6 +102,7 @@ public class TravelPackageServiceImpl implements TravelPackageService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<TravelPackageDTO> getPublicPackagesPaginated(
             Integer destinationId, String keyword, BigDecimal maxPrice, Integer maxDays, int page, int size) {
         return getPublicPackagesPaginated(
@@ -105,6 +110,7 @@ public class TravelPackageServiceImpl implements TravelPackageService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<TravelPackageDTO> getPublicPackagesPaginated(
             Integer destinationId,
             String keyword,
@@ -129,9 +135,10 @@ public class TravelPackageServiceImpl implements TravelPackageService {
         Pageable pageable = PageRequest.of(safePage, safeSize, sort);
         String kw = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
         String cat = normalizePackageCategory(category);
-        return packageRepository.searchPublicPackages(
-                        destinationId, kw, cat, minPrice, maxPrice, minDays, maxDays, availableOnly, pageable)
-                .map(pkg -> toDTO(pkg, true));
+        Page<TravelPackage> pageResult = packageRepository.searchPublicPackages(
+                destinationId, kw, cat, minPrice, maxPrice, minDays, maxDays, availableOnly, pageable);
+        List<TravelPackageDTO> dtos = toDTOs(pageResult.getContent(), true);
+        return new PageImpl<>(dtos, pageable, pageResult.getTotalElements());
     }
 
     private String normalizePackageCategory(String category) {
@@ -162,34 +169,25 @@ public class TravelPackageServiceImpl implements TravelPackageService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<TravelPackageDTO> getContributorPackages(Integer contributorUserId) {
-        return packageRepository.findByCreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId)
-                .stream()
-                .map(pkg -> toDTO(pkg, false))
-                .toList();
+        return toDTOs(packageRepository.findByCreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId), false);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<TravelPackageDTO> getAllPackagesAdmin() {
-        return packageRepository.findAll(Sort.by(Sort.Direction.DESC, "packageId"))
-                .stream()
-                .map(pkg -> toDTO(pkg, false))
-                .toList();
+        return toDTOs(packageRepository.findAll(Sort.by(Sort.Direction.DESC, "packageId")), false);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<TravelPackageDTO> getPackagesByStatusAdmin(String status) {
         if ("PENDING_UPDATES".equalsIgnoreCase(status)) {
-            return packageRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc()
-                    .stream()
-                    .map(pkg -> toDTO(pkg, false))
-                    .toList();
+            return toDTOs(packageRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc(), false);
         }
         ApprovalStatus parsed = ApprovalStatus.valueOf(status.trim().toUpperCase());
-        return packageRepository.findByApprovalStatusOrderByCreatedAtDesc(parsed)
-                .stream()
-                .map(pkg -> toDTO(pkg, false))
-                .toList();
+        return toDTOs(packageRepository.findByApprovalStatusOrderByCreatedAtDesc(parsed), false);
     }
 
     @Override
@@ -422,6 +420,7 @@ public class TravelPackageServiceImpl implements TravelPackageService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ContributorDashboardResponse getContributorDashboard(Integer contributorUserId) {
         var destinations = destinationService.getContributorDestinations(contributorUserId);
         var packages = getContributorPackages(contributorUserId);
@@ -537,7 +536,68 @@ public class TravelPackageServiceImpl implements TravelPackageService {
         }
     }
 
+    private List<TravelPackageDTO> toDTOs(List<TravelPackage> packages, boolean futureActiveDeparturesOnly) {
+        if (packages == null || packages.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> ids = packages.stream()
+                .map(TravelPackage::getPackageId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Integer, List<PackageImage>> imgsByPkg = ids.isEmpty()
+                ? Map.of()
+                : imageRepository
+                        .findByTravelPackage_PackageIdInOrderByTravelPackage_PackageIdAscDisplayOrderAscImageIdAsc(ids)
+                        .stream()
+                        .collect(Collectors.groupingBy(i -> i.getTravelPackage().getPackageId()));
+
+        Map<Integer, List<PackageItinerary>> itByPkg = ids.isEmpty()
+                ? Map.of()
+                : itineraryRepository
+                        .findByTravelPackage_PackageIdInOrderByTravelPackage_PackageIdAscDayNumberAsc(ids)
+                        .stream()
+                        .collect(Collectors.groupingBy(it -> it.getTravelPackage().getPackageId()));
+
+        Map<Integer, List<PackageDeparture>> depByPkg = ids.isEmpty()
+                ? Map.of()
+                : (futureActiveDeparturesOnly
+                        ? departureRepository
+                                .findByTravelPackage_PackageIdInAndActiveTrueAndDepartureDateGreaterThanEqualOrderByTravelPackage_PackageIdAscDepartureDateAsc(
+                                        ids, LocalDate.now())
+                        : departureRepository
+                                .findByTravelPackage_PackageIdInOrderByTravelPackage_PackageIdAscDepartureDateAsc(ids))
+                        .stream()
+                        .collect(Collectors.groupingBy(dep -> dep.getTravelPackage().getPackageId()));
+
+        return packages.stream()
+                .map(pkg -> mapToDTO(
+                        pkg,
+                        imgsByPkg.getOrDefault(pkg.getPackageId(), List.of()),
+                        itByPkg.getOrDefault(pkg.getPackageId(), List.of()),
+                        depByPkg.getOrDefault(pkg.getPackageId(), List.of())
+                ))
+                .toList();
+    }
+
     private TravelPackageDTO toDTO(TravelPackage pkg, boolean futureActiveDeparturesOnly) {
+        List<PackageImage> rawImgs = imageRepository
+                .findByTravelPackage_PackageIdOrderByDisplayOrderAscImageIdAsc(pkg.getPackageId());
+        List<PackageItinerary> rawIts = itineraryRepository
+                .findByTravelPackage_PackageIdOrderByDayNumberAsc(pkg.getPackageId());
+        List<PackageDeparture> rawDeps = futureActiveDeparturesOnly
+                ? departureRepository.findByTravelPackage_PackageIdAndActiveTrueAndDepartureDateGreaterThanEqualOrderByDepartureDateAsc(
+                        pkg.getPackageId(), LocalDate.now())
+                : departureRepository.findByTravelPackage_PackageIdOrderByDepartureDateAsc(pkg.getPackageId());
+        return mapToDTO(pkg, rawImgs, rawIts, rawDeps);
+    }
+
+    private TravelPackageDTO mapToDTO(
+            TravelPackage pkg,
+            List<PackageImage> rawImgs,
+            List<PackageItinerary> rawIts,
+            List<PackageDeparture> rawDeps) {
         TravelPackageDTO dto = new TravelPackageDTO();
         dto.setPackageId(pkg.getPackageId());
         dto.setName(pkg.getName());
@@ -573,8 +633,7 @@ public class TravelPackageServiceImpl implements TravelPackageService {
             dto.setCreatedByName(pkg.getCreatedBy().getName());
         }
 
-        List<DestinationImageDTO> imgs = imageRepository
-                .findByTravelPackage_PackageIdOrderByDisplayOrderAscImageIdAsc(pkg.getPackageId())
+        List<DestinationImageDTO> imgs = rawImgs
                 .stream()
                 .map(i -> {
                     DestinationImageDTO imgDto = new DestinationImageDTO();
@@ -591,8 +650,7 @@ public class TravelPackageServiceImpl implements TravelPackageService {
                 ? imgs.get(0).getImageUrl()
                 : (d != null ? d.getImageUrl() : null));
 
-        List<PackageItineraryDTO> itDtos = itineraryRepository
-                .findByTravelPackage_PackageIdOrderByDayNumberAsc(pkg.getPackageId())
+        List<PackageItineraryDTO> itDtos = rawIts
                 .stream()
                 .map(it -> {
                     PackageItineraryDTO itDto = new PackageItineraryDTO();
@@ -608,12 +666,7 @@ public class TravelPackageServiceImpl implements TravelPackageService {
                 .toList();
         dto.setItineraries(itDtos);
 
-        List<PackageDeparture> deps = futureActiveDeparturesOnly
-                ? departureRepository.findByTravelPackage_PackageIdAndActiveTrueAndDepartureDateGreaterThanEqualOrderByDepartureDateAsc(
-                        pkg.getPackageId(), LocalDate.now())
-                : departureRepository.findByTravelPackage_PackageIdOrderByDepartureDateAsc(pkg.getPackageId());
-
-        List<PackageDepartureDTO> depDtos = deps.stream()
+        List<PackageDepartureDTO> depDtos = rawDeps.stream()
                 .map(dep -> {
                     PackageDepartureDTO depDto = new PackageDepartureDTO();
                     depDto.setDepartureId(dep.getDepartureId());

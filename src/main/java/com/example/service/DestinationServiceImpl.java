@@ -4,11 +4,14 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -71,43 +74,32 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> getAllDestinations() {
-        return destinationRepository
-                .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+        return convertToDTOs(destinationRepository
+                .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> getAllDestinationsAdmin() {
-        return destinationRepository.findAll(Sort.by(Sort.Direction.DESC, "destinationId"))
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+        return convertToDTOs(destinationRepository.findAll(Sort.by(Sort.Direction.DESC, "destinationId")));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> getDestinationsByStatusAdmin(String status) {
         if ("PENDING_UPDATES".equalsIgnoreCase(status)) {
-            return destinationRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc()
-                    .stream()
-                    .map(this::convertToDTO)
-                    .toList();
+            return convertToDTOs(destinationRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc());
         }
         ApprovalStatus parsed = ApprovalStatus.valueOf(status.trim().toUpperCase());
-        return destinationRepository.findByApprovalStatusOrderByCreatedAtDesc(parsed)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+        return convertToDTOs(destinationRepository.findByApprovalStatusOrderByCreatedAtDesc(parsed));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> getContributorDestinations(Integer contributorUserId) {
-        return destinationRepository.findByCreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+        return convertToDTOs(destinationRepository.findByCreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId));
     }
 
     @Override
@@ -420,7 +412,7 @@ public class DestinationServiceImpl implements DestinationService {
                 pageable
         );
 
-        List<DestinationDTO> dtos = result.getContent().stream().map(this::convertToDTO).toList();
+        List<DestinationDTO> dtos = convertToDTOs(result.getContent());
         return new DestinationPageResponse(
                 dtos,
                 result.getNumber(),
@@ -553,23 +545,22 @@ public class DestinationServiceImpl implements DestinationService {
         if (userId == null || recentlyViewedRepository == null) {
             return List.of();
         }
-        return recentlyViewedRepository.findTop12ByUser_UserIdOrderByViewedAtDesc(userId)
-                .stream()
-                .map(rv -> {
-                    Destination d = rv.getDestination();
-                    if (d == null || d.getApprovalStatus() != ApprovalStatus.APPROVED || !d.isActive()) {
-                        return null;
-                    }
-                    DestinationDTO dto = convertToDTO(d);
-                    dto.setViewedAt(rv.getViewedAt());
-                    return dto;
-                })
-                .filter(java.util.Objects::nonNull)
+        List<RecentlyViewedDestination> rows = recentlyViewedRepository.findTop12ByUser_UserIdOrderByViewedAtDesc(userId);
+        List<RecentlyViewedDestination> validRows = rows.stream()
+                .filter(rv -> rv.getDestination() != null
+                        && rv.getDestination().getApprovalStatus() == ApprovalStatus.APPROVED
+                        && rv.getDestination().isActive())
                 .limit(6)
                 .toList();
+        List<DestinationDTO> dtos = convertToDTOs(validRows.stream().map(RecentlyViewedDestination::getDestination).toList());
+        for (int i = 0; i < dtos.size(); i++) {
+            dtos.get(i).setViewedAt(validRows.get(i).getViewedAt());
+        }
+        return dtos;
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> getSimilarDestinations(Integer destinationId) {
         Destination anchor = destinationRepository.findById(destinationId).orElse(null);
         if (anchor == null) {
@@ -578,12 +569,12 @@ public class DestinationServiceImpl implements DestinationService {
         List<Destination> approved = destinationRepository
                 .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED);
 
-        return approved.stream()
+        List<Destination> topSimilar = approved.stream()
                 .filter(d -> !d.getDestinationId().equals(destinationId))
                 .sorted((a, b) -> Integer.compare(similarityScore(anchor, b), similarityScore(anchor, a)))
                 .limit(4)
-                .map(this::convertToDTO)
                 .toList();
+        return convertToDTOs(topSimilar);
     }
 
     private int similarityScore(Destination anchor, Destination candidate) {
@@ -665,23 +656,21 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> searchDestinations(
             String keyword,
             String category,
             String season,
             Double minBudget,
             Double maxBudget) {
-        return destinationRepository
+        return convertToDTOs(destinationRepository
                 .searchWithFilters(
                         blankToNull(keyword),
                         blankToNull(category),
                         blankToNull(season),
                         minBudget != null ? BigDecimal.valueOf(minBudget) : null,
                         maxBudget != null ? BigDecimal.valueOf(maxBudget) : null
-                )
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+                ));
     }
 
     private void applyFields(Destination dest, DestinationDTO dto) {
@@ -751,7 +740,49 @@ public class DestinationServiceImpl implements DestinationService {
         destinationRepository.save(dest);
     }
 
+    private List<DestinationDTO> convertToDTOs(List<Destination> destinations) {
+        if (destinations == null || destinations.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> ids = destinations.stream()
+                .map(Destination::getDestinationId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Integer, List<DestinationImage>> imagesByDest = ids.isEmpty()
+                ? Map.of()
+                : destinationImageRepository
+                        .findByDestination_DestinationIdInOrderByDestination_DestinationIdAscDisplayOrderAscImageIdAsc(ids)
+                        .stream()
+                        .collect(Collectors.groupingBy(img -> img.getDestination().getDestinationId()));
+
+        Map<Integer, Long> reviewCounts = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : reviewRepository.countReviewsByDestinationIds(ids)) {
+                if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                    reviewCounts.put(((Number) row[0]).intValue(), ((Number) row[1]).longValue());
+                }
+            }
+        }
+
+        return destinations.stream()
+                .map(d -> mapToDTO(
+                        d,
+                        imagesByDest.getOrDefault(d.getDestinationId(), List.of()),
+                        reviewCounts.getOrDefault(d.getDestinationId(), 0L).intValue()
+                ))
+                .toList();
+    }
+
     private DestinationDTO convertToDTO(Destination d) {
+        List<DestinationImage> imgs = destinationImageRepository
+                .findByDestination_DestinationIdOrderByDisplayOrderAscImageIdAsc(d.getDestinationId());
+        int reviewCount = (int) reviewRepository.countByDestination_DestinationId(d.getDestinationId());
+        return mapToDTO(d, imgs, reviewCount);
+    }
+
+    private DestinationDTO mapToDTO(Destination d, List<DestinationImage> rawImages, int reviewCount) {
         DestinationDTO dto = new DestinationDTO();
         dto.setDestinationId(d.getDestinationId());
         dto.setName(d.getName());
@@ -783,8 +814,7 @@ public class DestinationServiceImpl implements DestinationService {
             dto.setCreatedByName(d.getCreatedBy().getName());
         }
 
-        List<DestinationImageDTO> imgDtos = destinationImageRepository
-                .findByDestination_DestinationIdOrderByDisplayOrderAscImageIdAsc(d.getDestinationId())
+        List<DestinationImageDTO> imgDtos = rawImages
                 .stream()
                 .map(img -> {
                     DestinationImageDTO i = new DestinationImageDTO();
@@ -800,7 +830,7 @@ public class DestinationServiceImpl implements DestinationService {
         if ((dto.getImageUrl() == null || dto.getImageUrl().isBlank()) && !imgDtos.isEmpty()) {
             dto.setImageUrl(imgDtos.get(0).getImageUrl());
         }
-        dto.setReviewCount((int) reviewRepository.countByDestination_DestinationId(d.getDestinationId()));
+        dto.setReviewCount(reviewCount);
         return dto;
     }
 

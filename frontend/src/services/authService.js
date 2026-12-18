@@ -8,6 +8,13 @@ export const authService = {
       skipAuthRedirect: true,
     }),
 
+  adminLogin: (email, password) =>
+    apiRequest('/admin/login', {
+      method: 'POST',
+      body: { email, password },
+      skipAuthRedirect: true,
+    }),
+
   googleLogin: (credential) =>
     apiRequest('/auth/google', {
       method: 'POST',
@@ -36,13 +43,25 @@ export const authService = {
     }),
 
   forgotPassword: (email) =>
-    apiRequest('/users/forgot-password', {
+    apiRequest('/auth/forgot-password', {
       method: 'POST',
       body: { email },
     }),
 
+  validateOtp: (email, otp) =>
+    apiRequest('/auth/validate-otp', {
+      method: 'POST',
+      body: { email, otp },
+    }),
+
+  validateResetToken: (token) =>
+    apiRequest('/auth/validate-reset-token', {
+      method: 'POST',
+      body: { token },
+    }),
+
   resetPassword: (payload) =>
-    apiRequest('/users/reset-password', {
+    apiRequest('/auth/reset-password', {
       method: 'POST',
       body: payload,
     }),

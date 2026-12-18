@@ -3,8 +3,14 @@ package com.example.service;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -198,10 +204,7 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingDTO> getUserBookings(Integer userId) {
-        return bookingRepository.findByUser_UserIdOrderByBookingDateDesc(userId)
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+        return convertToDTOs(bookingRepository.findByUser_UserIdOrderByBookingDateDesc(userId));
     }
 
     @Override
@@ -297,10 +300,7 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingDTO> getAllBookings() {
-        return bookingRepository.findAllByOrderByBookingDateDesc()
-                .stream()
-                .map(this::convertToDTO)
-                .toList();
+        return convertToDTOs(bookingRepository.findAllByOrderByBookingDateDesc());
     }
 
     @Override
@@ -354,7 +354,59 @@ public class BookingServiceImpl implements BookingService {
         return "****" + clean.substring(clean.length() - 4);
     }
 
+    private List<BookingDTO> convertToDTOs(List<Booking> bookings) {
+        if (bookings == null || bookings.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> ids = bookings.stream()
+                .map(Booking::getBookingId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Set<Integer> reviewedIds = ids.isEmpty()
+                ? Set.of()
+                : new HashSet<>(reviewRepository.findReviewedBookingIds(ids));
+
+        Map<Integer, List<BookingTraveler>> travelersByBooking = ids.isEmpty()
+                ? Map.of()
+                : travelerRepository.findByBooking_BookingIdIn(ids)
+                        .stream()
+                        .collect(Collectors.groupingBy(t -> t.getBooking().getBookingId()));
+
+        Map<Integer, Payment> latestPaymentByBooking = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Payment p : paymentRepository.findByBooking_BookingIdInOrderByCreatedAtDesc(ids)) {
+                Integer bId = p.getBooking() != null ? p.getBooking().getBookingId() : null;
+                if (bId != null) {
+                    latestPaymentByBooking.putIfAbsent(bId, p);
+                }
+            }
+        }
+
+        return bookings.stream()
+                .map(b -> mapToDTO(
+                        b,
+                        reviewedIds.contains(b.getBookingId()),
+                        travelersByBooking.getOrDefault(b.getBookingId(), List.of()),
+                        latestPaymentByBooking.get(b.getBookingId())
+                ))
+                .toList();
+    }
+
     private BookingDTO convertToDTO(Booking b) {
+        boolean reviewed = reviewRepository.existsByBooking_BookingId(b.getBookingId());
+        List<BookingTraveler> travelers = travelerRepository.findByBooking_BookingId(b.getBookingId());
+        List<Payment> payments = paymentRepository.findByBooking_BookingIdOrderByCreatedAtDesc(b.getBookingId());
+        Payment latest = payments.isEmpty() ? null : payments.get(0);
+        return mapToDTO(b, reviewed, travelers, latest);
+    }
+
+    private BookingDTO mapToDTO(
+            Booking b,
+            boolean reviewed,
+            List<BookingTraveler> rawTravelers,
+            Payment latestPayment) {
         BookingDTO dto = new BookingDTO();
         dto.setBookingId(b.getBookingId());
         dto.setBookingReference(b.getBookingReference());
@@ -388,9 +440,9 @@ public class BookingServiceImpl implements BookingService {
         dto.setCancelledAt(b.getCancelledAt());
         dto.setPaymentExpiresAt(b.getPaymentExpiresAt());
         dto.setBookingDate(b.getBookingDate());
-        dto.setReviewed(reviewRepository.existsByBooking_BookingId(b.getBookingId()));
+        dto.setReviewed(reviewed);
 
-        List<BookingTravelerDTO> travelerDtos = travelerRepository.findByBooking_BookingId(b.getBookingId())
+        List<BookingTravelerDTO> travelerDtos = rawTravelers
                 .stream()
                 .map(t -> {
                     BookingTravelerDTO td = new BookingTravelerDTO();
@@ -405,9 +457,8 @@ public class BookingServiceImpl implements BookingService {
                 .toList();
         dto.setTravelers(travelerDtos);
 
-        List<Payment> payments = paymentRepository.findByBooking_BookingIdOrderByCreatedAtDesc(b.getBookingId());
-        if (!payments.isEmpty()) {
-            Payment p = payments.get(0);
+        if (latestPayment != null) {
+            Payment p = latestPayment;
             PaymentDTO pd = new PaymentDTO();
             pd.setPaymentId(p.getPaymentId());
             pd.setBookingId(b.getBookingId());

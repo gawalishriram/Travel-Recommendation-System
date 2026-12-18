@@ -62,6 +62,7 @@ export default function GoogleSignInButton({
 
       window.google.accounts.id.initialize({
         client_id: clientId,
+        auto_select: false,
         callback: async (response) => {
           if (!response?.credential) {
             if (onError) onError('Google did not return an identity credential.');

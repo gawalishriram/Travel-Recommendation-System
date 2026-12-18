@@ -11,4 +11,6 @@ import com.example.model.BookingTraveler;
 public interface BookingTravelerRepository extends JpaRepository<BookingTraveler, Integer> {
 
     List<BookingTraveler> findByBooking_BookingId(Integer bookingId);
+
+    List<BookingTraveler> findByBooking_BookingIdIn(List<Integer> bookingIds);
 }

@@ -14,8 +14,10 @@ import ContactPage from './pages/ContactPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 import LoginPage from './pages/LoginPage';
+import AdminLoginPage from './pages/AdminLoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 import DashboardPage from './pages/DashboardPage';
 import FavoritesPage from './pages/FavoritesPage';
@@ -39,6 +41,10 @@ import AdminPaymentsPage from './pages/AdminPaymentsPage';
 import AdminRefundsPage from './pages/AdminRefundsPage';
 import AdminReviewsPage from './pages/AdminReviewsPage';
 import AdminInquiriesPage from './pages/AdminInquiriesPage';
+import AdminNotificationsPage from './pages/AdminNotificationsPage';
+import AdminReportsPage from './pages/AdminReportsPage';
+import AdminAuditLogsPage from './pages/AdminAuditLogsPage';
+import AdminSettingsPage from './pages/AdminSettingsPage';
 
 export default function App() {
   return (
@@ -60,9 +66,10 @@ export default function App() {
 
             {/* Authentication Routes */}
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/admin/login" element={<LoginPage defaultRole="ADMIN" />} />
+            <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
             {/* Traveler Protected Routes */}
             <Route path="/dashboard" element={<UserRoute><DashboardPage /></UserRoute>} />
@@ -101,6 +108,10 @@ export default function App() {
             <Route path="/admin/refunds" element={<AdminRoute><AdminRefundsPage /></AdminRoute>} />
             <Route path="/admin/reviews" element={<AdminRoute><AdminReviewsPage /></AdminRoute>} />
             <Route path="/admin/inquiries" element={<AdminRoute><AdminInquiriesPage /></AdminRoute>} />
+            <Route path="/admin/notifications" element={<AdminRoute><AdminNotificationsPage /></AdminRoute>} />
+            <Route path="/admin/reports" element={<AdminRoute><AdminReportsPage /></AdminRoute>} />
+            <Route path="/admin/audit-logs" element={<AdminRoute><AdminAuditLogsPage /></AdminRoute>} />
+            <Route path="/admin/settings" element={<AdminRoute><AdminSettingsPage /></AdminRoute>} />
             <Route path="/admin/profile" element={<AdminRoute><ProfilePage mode="ADMIN" /></AdminRoute>} />
 
             {/* Fallback */}

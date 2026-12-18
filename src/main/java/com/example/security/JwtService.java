@@ -40,6 +40,10 @@ public class JwtService {
     }
 
     public String generateToken(Integer userId, String email, String role) {
+        return generateToken(userId, email, role, 0);
+    }
+
+    public String generateToken(Integer userId, String email, String role, int tokenVersion) {
         String normalizedRole = (role != null && !role.startsWith("ROLE_"))
                 ? "ROLE_" + role.toUpperCase()
                 : role;
@@ -48,10 +52,16 @@ public class JwtService {
                 .subject(email)
                 .claim("userId", userId)
                 .claim("role", normalizedRole)
+                .claim("tv", tokenVersion)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expirationMs))
                 .signWith(secretKey)
                 .compact();
+    }
+
+    public int extractTokenVersion(String token) {
+        Integer tv = extractAllClaims(token).get("tv", Integer.class);
+        return tv != null ? tv : 0;
     }
 
     public Integer extractUserId(String token) {

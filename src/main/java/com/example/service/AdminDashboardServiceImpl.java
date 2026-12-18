@@ -62,6 +62,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 + destinationRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc().stream()
                         .filter(d -> d.getApprovalStatus() != ApprovalStatus.PENDING)
                         .count();
+        long rejectedDestinations = destinationRepository.countByApprovalStatus(ApprovalStatus.REJECTED);
 
         long totalPackages = packageRepository.count();
         long approvedPackages = packageRepository.countByApprovalStatusAndActiveTrue(ApprovalStatus.APPROVED);
@@ -75,6 +76,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         long pendingRefunds = refundRepository.countByStatus(RefundStatus.REQUESTED);
 
         long successfulPayments = paymentRepository.countByStatus(PaymentStatus.CAPTURED);
+        long pendingPayments = paymentRepository.countByStatus(PaymentStatus.CREATED);
         long failedPayments = paymentRepository.countByStatus(PaymentStatus.FAILED);
         BigDecimal totalRevenue = paymentRepository.sumAmountByStatus(PaymentStatus.CAPTURED);
 
@@ -130,6 +132,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         resp.setTotalDestinations(totalDestinations);
         resp.setTotalApprovedDestinations(approvedDestinations);
         resp.setPendingDestinations(pendingDestinations);
+        resp.setRejectedDestinations(rejectedDestinations);
         resp.setTotalPackages(totalPackages);
         resp.setApprovedPackages(approvedPackages);
         resp.setPendingPackages(pendingPackages);
@@ -138,6 +141,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         resp.setConfirmedBookings(confirmedBookings);
         resp.setPendingRefunds(pendingRefunds);
         resp.setSuccessfulPayments(successfulPayments);
+        resp.setPendingPayments(pendingPayments);
         resp.setFailedPayments(failedPayments);
         resp.setTotalRevenue(totalRevenue != null ? totalRevenue : BigDecimal.ZERO);
         resp.setMaleCount(maleCount);

@@ -29,6 +29,20 @@ public class EmailServiceImpl implements EmailService {
     }
 
     @Override
+    public void sendPasswordResetLinkEmail(String toEmail, String recipientName, String resetLink, int expiryMinutes) {
+        String cleanName = (recipientName != null && !recipientName.isBlank()) ? recipientName : "TravelAI User";
+        String htmlContent = "<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;\">"
+                + "<h2 style=\"color:#0f172a;margin-top:0;\">TravelAI Password Reset</h2>"
+                + "<p>Hello " + escapeHtml(cleanName) + ",</p>"
+                + "<p>We received a request to reset your TravelAI account password. Click the button below to set a new password:</p>"
+                + "<p style=\"margin:24px 0;\"><a href=\"" + escapeHtml(resetLink) + "\" style=\"background:#2563eb;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;\">Reset Password</a></p>"
+                + "<p style=\"color:#64748b;font-size:13px;\">This link expires in <strong>" + expiryMinutes + " minutes</strong> and can only be used once.</p>"
+                + "<p style=\"color:#64748b;font-size:13px;\">If you did not request a password reset, you can safely ignore this email.</p>"
+                + "</div>";
+        sendHtmlEmail(toEmail, "TravelAI - Reset Your Password", htmlContent);
+    }
+
+    @Override
     public void sendNotificationEmail(
             String toEmail,
             String recipientName,
@@ -45,7 +59,7 @@ public class EmailServiceImpl implements EmailService {
 
     private void sendHtmlEmail(String toEmail, String subject, String htmlContent) {
         if (mailSender == null || senderEmail == null || senderEmail.isBlank()) {
-            logger.debug("Email delivery skipped (SMTP credentials not configured) for recipient={}", toEmail);
+            logger.warn("Email delivery skipped (MAIL_USERNAME / MAIL_PASSWORD not configured) for recipient={}", toEmail);
             return;
         }
         try {
@@ -58,7 +72,7 @@ public class EmailServiceImpl implements EmailService {
             mailSender.send(message);
             logger.info("Email sent successfully to={} subject={}", toEmail, subject);
         } catch (Exception e) {
-            logger.warn("Failed to send email to={} subject={}: {}", toEmail, subject, e.getMessage());
+            logger.error("Failed to send email to={} subject={}: {}", toEmail, subject, e.getMessage());
         }
     }
 

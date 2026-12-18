@@ -70,12 +70,17 @@ export default function AdminDashboardPage() {
     { label: 'Total Contributors', value: summary?.totalContributors ?? 0, icon: 'fa-user-tie', color: 'info' },
     { label: 'Total Destinations', value: summary?.totalDestinations ?? 0, icon: 'fa-location-dot', color: 'dark' },
     { label: 'Approved Destinations', value: summary?.totalApprovedDestinations ?? 0, icon: 'fa-circle-check', color: 'success' },
+    { label: 'Pending Destinations', value: summary?.pendingDestinations ?? 0, icon: 'fa-hourglass-half', color: 'warning' },
+    { label: 'Rejected Destinations', value: summary?.rejectedDestinations ?? 0, icon: 'fa-circle-xmark', color: 'danger' },
     { label: 'Total Packages', value: summary?.totalPackages ?? 0, icon: 'fa-suitcase', color: 'primary' },
-    { label: 'Pending Approvals', value: summary?.pendingApprovals ?? 0, icon: 'fa-hourglass-half', color: 'warning' },
+    { label: 'Approved Packages', value: summary?.approvedPackages ?? 0, icon: 'fa-badge-check', color: 'success' },
+    { label: 'Pending Packages', value: summary?.pendingPackages ?? 0, icon: 'fa-clock', color: 'warning' },
     { label: 'Total Bookings', value: summary?.totalBookings ?? 0, icon: 'fa-ticket', color: 'info' },
     { label: 'Successful Payments', value: summary?.successfulPayments ?? 0, icon: 'fa-check-double', color: 'success' },
+    { label: 'Pending Payments', value: summary?.pendingPayments ?? 0, icon: 'fa-spinner', color: 'warning' },
     { label: 'Failed Payments', value: summary?.failedPayments ?? 0, icon: 'fa-triangle-exclamation', color: 'danger' },
     { label: 'Total Revenue', value: `₹${formatCurrency(summary?.totalRevenue ?? 0)}`, icon: 'fa-indian-rupee-sign', color: 'success' },
+    { label: 'Pending Refunds', value: summary?.pendingRefunds ?? 0, icon: 'fa-rotate-left', color: 'danger' },
   ];
 
   return (

@@ -12,5 +12,8 @@ public interface PackageItineraryRepository extends JpaRepository<PackageItinera
 
     List<PackageItinerary> findByTravelPackage_PackageIdOrderByDayNumberAsc(Integer packageId);
 
+    List<PackageItinerary> findByTravelPackage_PackageIdInOrderByTravelPackage_PackageIdAscDayNumberAsc(
+            List<Integer> packageIds);
+
     void deleteByTravelPackage_PackageId(Integer packageId);
 }

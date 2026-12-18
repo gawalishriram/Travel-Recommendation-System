@@ -3,6 +3,8 @@ package com.example.controller;
 import java.io.IOException;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -29,7 +31,11 @@ import com.example.dto.UserProfileResponse;
 import com.example.dto.UserUpdateRequest;
 import com.example.enums.Role;
 import com.example.exception.ForbiddenException;
+import com.example.exception.UserNotFoundException;
+import com.example.model.User;
+import com.example.repository.UserRepository;
 import com.example.service.FileStorageService;
+import com.example.service.PasswordResetService;
 import com.example.service.UserService;
 
 import jakarta.validation.Valid;
@@ -38,12 +44,22 @@ import jakarta.validation.Valid;
 @RequestMapping("/users")
 public class UserController {
 
+    private static final Logger log = LoggerFactory.getLogger(UserController.class);
+
     private final UserService userService;
     private final FileStorageService fileStorageService;
+    private final PasswordResetService passwordResetService;
+    private final UserRepository userRepository;
 
-    public UserController(UserService userService, FileStorageService fileStorageService) {
+    public UserController(
+            UserService userService,
+            FileStorageService fileStorageService,
+            PasswordResetService passwordResetService,
+            UserRepository userRepository) {
         this.userService = userService;
         this.fileStorageService = fileStorageService;
+        this.passwordResetService = passwordResetService;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/register")
@@ -131,6 +147,22 @@ public class UserController {
     public ResponseEntity<ApiResponse> deleteUser(@PathVariable Integer userId) {
         userService.deleteUser(userId);
         return ResponseEntity.ok(new ApiResponse(true, "User deleted successfully"));
+    }
+
+    @PostMapping("/admin/{userId}/reset-password")
+    public ResponseEntity<ApiResponse> triggerUserPasswordReset(
+            @PathVariable Integer userId,
+            Authentication auth) {
+        User target = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+        passwordResetService.requestPasswordReset(target.getEmail());
+        String adminActor = auth != null ? auth.getName() : "unknown";
+        log.info("ADMIN_AUDIT action=TRIGGER_PASSWORD_RESET adminId={} targetUserId={} targetRole={}",
+                adminActor, target.getUserId(), target.getRole());
+        return ResponseEntity.ok(new ApiResponse(
+                true,
+                "Password reset link has been dispatched to " + target.getEmail() + "."
+        ));
     }
 
     @PostMapping("/forgot-password")
