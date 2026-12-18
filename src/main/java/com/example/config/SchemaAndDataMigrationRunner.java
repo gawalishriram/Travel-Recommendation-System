@@ -110,23 +110,48 @@ public class SchemaAndDataMigrationRunner implements CommandLineRunner {
                     "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS " +
                     "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' " +
                     "AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL " +
-                    "AND COLUMN_NAME LIKE 'two_factor%'"
+                    "AND (COLUMN_NAME LIKE 'two_factor%' OR COLUMN_NAME = 'status')"
             );
             for (Map<String, Object> col : cols) {
                 String colName = String.valueOf(col.get("COLUMN_NAME")).replace("`", "");
                 String colType = String.valueOf(col.get("COLUMN_TYPE"));
+                String defaultClause = "status".equalsIgnoreCase(colName) ? "NULL DEFAULT 'ACTIVE'" : "NULL DEFAULT 0";
                 jdbcTemplate.execute(
-                        "ALTER TABLE users MODIFY COLUMN `" + colName + "` " + colType + " NULL DEFAULT 0"
+                        "ALTER TABLE users MODIFY COLUMN `" + colName + "` " + colType + " " + defaultClause
                 );
                 log.info("Added safe nullable/default for legacy column users.{}", colName);
             }
         } catch (Exception e) {
             log.debug("Skipping legacy user column check: {}", e.getMessage());
         }
+
+        try {
+            List<Map<String, Object>> bookingLegacyCols = jdbcTemplate.queryForList(
+                    "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS " +
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bookings' " +
+                    "AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL " +
+                    "AND COLUMN_NAME IN ('number_of_people', 'created_at')"
+            );
+            for (Map<String, Object> col : bookingLegacyCols) {
+                String colName = String.valueOf(col.get("COLUMN_NAME")).replace("`", "");
+                String colType = String.valueOf(col.get("COLUMN_TYPE"));
+                String defaultClause = "number_of_people".equalsIgnoreCase(colName)
+                        ? "NULL DEFAULT 1"
+                        : "NULL DEFAULT CURRENT_TIMESTAMP(6)";
+                jdbcTemplate.execute(
+                        "ALTER TABLE bookings MODIFY COLUMN `" + colName + "` " + colType + " " + defaultClause
+                );
+                log.info("Added safe nullable/default for legacy column bookings.{}", colName);
+            }
+        } catch (Exception e) {
+            log.debug("Skipping legacy booking column check: {}", e.getMessage());
+        }
     }
 
     private void backfillUsers() {
-        jdbcTemplate.execute("UPDATE users SET role = 'ROLE_USER' WHERE role IS NULL");
+        jdbcTemplate.execute("UPDATE users SET role = 'ROLE_USER' WHERE role IS NULL OR TRIM(role) = '' OR UPPER(TRIM(role)) = 'USER'");
+        jdbcTemplate.execute("UPDATE users SET role = 'ROLE_ADMIN' WHERE UPPER(TRIM(role)) = 'ADMIN'");
+        jdbcTemplate.execute("UPDATE users SET role = 'ROLE_CONTRIBUTOR' WHERE UPPER(TRIM(role)) = 'CONTRIBUTOR'");
         jdbcTemplate.execute("UPDATE users SET active = 1 WHERE active IS NULL");
         try {
             jdbcTemplate.execute("UPDATE users SET auth_provider = 'LOCAL' WHERE auth_provider IS NULL");

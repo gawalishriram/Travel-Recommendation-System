@@ -17,9 +17,10 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 COPY --from=builder /app/target/*.jar app.jar
 
-# Make the uploads directory in case it needs to store files locally
-RUN mkdir -p /app/uploads/destinations
-RUN chmod 777 /app/uploads/destinations
+# Copy tracked seed uploads and ensure all upload subdirectories exist
+COPY uploads ./uploads
+RUN mkdir -p /app/uploads/destinations /app/uploads/packages /app/uploads/profiles \
+    && chmod -R 777 /app/uploads
 
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
