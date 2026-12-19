@@ -48,7 +48,7 @@ export default function AdminInquiriesPage() {
 
   return (
     <AdminLayout title="Support Inquiries" subtitle="Review and resolve traveler and visitor contact inquiries">
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -74,10 +74,10 @@ export default function AdminInquiriesPage() {
                     <td className="fw-semibold small">{inq.referenceNumber}</td>
                     <td className="small">
                       <div className="fw-semibold">{inq.name}</div>
-                      <div className="text-muted">{inq.email}</div>
+                      <div className="text-muted text-break">{inq.email}</div>
                     </td>
                     <td className="small">{inq.topic}</td>
-                    <td className="small" style={{ maxWidth: 320 }}>{inq.message}</td>
+                    <td className="small text-break" style={{ minWidth: 180, maxWidth: 320 }}>{inq.message}</td>
                     <td>
                       <span className={`badge rounded-pill ${STATUS_BADGE[inq.status] || 'bg-secondary'}`}>
                         {inq.status}

@@ -22,7 +22,7 @@ export default function AdminPaymentsPage() {
 
   return (
     <AdminLayout title="Payment Transactions" subtitle="All Razorpay orders, captures, failures & refunds">
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -46,17 +46,17 @@ export default function AdminPaymentsPage() {
               <tbody>
                 {payments.map((p) => (
                   <tr key={p.paymentId}>
-                    <td className="fw-semibold">{p.bookingReference}</td>
-                    <td className="small">{p.userName}<br /><span className="text-muted">{p.userEmail}</span></td>
-                    <td className="small">{p.razorpayOrderId}</td>
-                    <td className="small">{p.razorpayPaymentId || '—'}</td>
-                    <td className="fw-bold">₹{formatCurrency(p.amount)}</td>
+                    <td className="fw-semibold text-nowrap">{p.bookingReference}</td>
+                    <td className="small">{p.userName}<br /><span className="text-muted text-break">{p.userEmail}</span></td>
+                    <td className="small text-break">{p.razorpayOrderId}</td>
+                    <td className="small text-break">{p.razorpayPaymentId || '—'}</td>
+                    <td className="fw-bold text-nowrap">₹{formatCurrency(p.amount)}</td>
                     <td>
                       <span className={`badge rounded-pill ${p.status === 'CAPTURED' ? 'bg-success' : p.status === 'FAILED' ? 'bg-danger' : 'bg-secondary'}`}>
                         {p.status}
                       </span>
                     </td>
-                    <td className="small text-danger">{p.failureReason || '—'}</td>
+                    <td className="small text-danger text-break">{p.failureReason || '—'}</td>
                   </tr>
                 ))}
               </tbody>

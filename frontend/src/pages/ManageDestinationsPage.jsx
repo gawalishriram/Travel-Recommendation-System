@@ -63,7 +63,7 @@ export default function ManageDestinationsPage() {
         </Link>
       </div>
 
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -100,7 +100,7 @@ export default function ManageDestinationsPage() {
                       </button>
                     </td>
                     <td>
-                      <div className="d-flex gap-2">
+                      <div className="d-flex flex-wrap gap-1" style={{ minWidth: 150 }}>
                         <Link to={`/admin/destinations/view/${d.destinationId}`} className="btn btn-outline-secondary btn-sm rounded-pill">
                           View
                         </Link>

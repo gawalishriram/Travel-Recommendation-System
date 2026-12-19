@@ -96,9 +96,9 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
       title={isContributorView ? 'Manage Contributors' : 'Manage Travelers'}
       subtitle={isContributorView ? 'Activate, deactivate, or moderate destination contributors' : 'Inspect and manage traveler accounts'}
     >
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         <div className="row g-2 mb-3">
-          <div className="col-md-6">
+          <div className="col-12 col-md-6">
             <input
               type="search"
               className="form-control"
@@ -107,7 +107,7 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <div className="col-md-3">
+          <div className="col-12 col-sm-6 col-md-3">
             <select
               className="form-select"
               value={statusFilter}
@@ -145,8 +145,8 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
                   return (
                     <tr key={u.userId}>
                       <td className="fw-semibold">{u.name}</td>
-                      <td className="small">{u.email}</td>
-                      <td className="small">{u.mobile || u.mobileNo || '—'}</td>
+                      <td className="small text-break">{u.email}</td>
+                      <td className="small text-nowrap">{u.mobile || u.mobileNo || '—'}</td>
                       {isContributorView && <td className="small">{u.organizationName || '—'}</td>}
                       <td className="small text-muted">{u.address}</td>
                       <td>
@@ -155,7 +155,7 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
                         </span>
                       </td>
                       <td>
-                        <div className="d-flex gap-2">
+                        <div className="d-flex flex-wrap gap-1" style={{ minWidth: 165 }}>
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-primary rounded-pill"
@@ -195,7 +195,7 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
         )}
 
         {totalPages > 1 && (
-          <div className="d-flex justify-content-end gap-2 mt-3">
+          <div className="d-flex flex-wrap justify-content-between justify-content-sm-end align-items-center gap-2 mt-3">
             <button type="button" className="btn btn-sm btn-outline-secondary" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
               Prev
             </button>
@@ -208,8 +208,8 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
       </div>
 
       {selectedUser && (
-        <div className="modal d-block" style={{ background: 'rgba(0,0,0,0.5)' }} tabIndex="-1">
-          <div className="modal-dialog modal-dialog-centered">
+        <div className="modal d-block" style={{ background: 'rgba(0,0,0,0.5)' }} tabIndex="-1" onClick={() => setSelectedUser(null)}>
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content rounded-4 border-0 shadow">
               <div className="modal-header border-bottom">
                 <h5 className="modal-title fw-bold">
@@ -220,13 +220,13 @@ export default function ManageUsersPage({ roleFilter = 'ROLE_USER' }) {
               <div className="modal-body">
                 <dl className="row mb-0 small">
                   <dt className="col-sm-4 text-muted">Name</dt>
-                  <dd className="col-sm-8 fw-semibold">{selectedUser.name || '—'}</dd>
+                  <dd className="col-sm-8 fw-semibold text-break">{selectedUser.name || '—'}</dd>
                   <dt className="col-sm-4 text-muted">Email</dt>
-                  <dd className="col-sm-8">{selectedUser.email || '—'}</dd>
+                  <dd className="col-sm-8 text-break">{selectedUser.email || '—'}</dd>
                   <dt className="col-sm-4 text-muted">Mobile</dt>
                   <dd className="col-sm-8">{selectedUser.mobile || selectedUser.mobileNo || '—'}</dd>
                   <dt className="col-sm-4 text-muted">Address</dt>
-                  <dd className="col-sm-8">{selectedUser.address || '—'}</dd>
+                  <dd className="col-sm-8 text-break">{selectedUser.address || '—'}</dd>
                   {isContributorView && (
                     <>
                       <dt className="col-sm-4 text-muted">Organization</dt>

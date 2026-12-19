@@ -149,9 +149,9 @@ export default function ProfilePage({ mode = 'USER' }) {
   if (isAdminMode) {
     return (
       <Layout title="Administrator Profile" subtitle="Account details & role permissions">
-        <div className="bg-white rounded-4 border p-4 shadow-sm" style={{ maxWidth: 640 }}>
+        <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 640 }}>
           <h5 className="fw-bold mb-3">Administrator Account</h5>
-          <div className="mb-2"><strong>Email:</strong> {admin?.email}</div>
+          <div className="mb-2 text-break"><strong>Email:</strong> {admin?.email}</div>
           <div className="mb-2"><strong>Role:</strong> {admin?.role || 'ROLE_ADMIN'}</div>
           <p className="text-muted small mb-0 mt-3">
             Administrator credentials are managed securely via backend configuration and password reset flows.

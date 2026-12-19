@@ -43,7 +43,7 @@ export default function AdminReviewsPage() {
 
   return (
     <AdminLayout title="Traveler Reviews" subtitle="Monitor verified booking reviews across all destinations">
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -70,7 +70,7 @@ export default function AdminReviewsPage() {
                     <td>{r.destinationName}</td>
                     <td className="small text-muted">{r.packageName || '—'}</td>
                     <td><span className="badge bg-warning-subtle text-dark">★ {r.rating}/5</span></td>
-                    <td className="small">{r.comment}</td>
+                    <td className="small text-break" style={{ minWidth: 160 }}>{r.comment}</td>
                     <td>
                       <button type="button" className="btn btn-outline-danger btn-sm rounded-pill" onClick={() => handleDelete(r.reviewId)}>
                         Remove

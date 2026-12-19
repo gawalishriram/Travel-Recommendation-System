@@ -70,7 +70,7 @@ export default function AdminRefundsPage() {
 
   return (
     <AdminLayout title="Refund Management" subtitle="Review cancellation refund requests and process via Razorpay">
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -94,19 +94,19 @@ export default function AdminRefundsPage() {
               <tbody>
                 {refunds.map((r) => (
                   <tr key={r.refundId}>
-                    <td className="fw-semibold">{r.bookingReference}</td>
-                    <td className="small">{r.userName}<br /><span className="text-muted">{r.userEmail}</span></td>
-                    <td className="fw-bold">₹{formatCurrency(r.amount)}</td>
-                    <td className="small">{r.reason}</td>
+                    <td className="fw-semibold text-nowrap">{r.bookingReference}</td>
+                    <td className="small">{r.userName}<br /><span className="text-muted text-break">{r.userEmail}</span></td>
+                    <td className="fw-bold text-nowrap">₹{formatCurrency(r.amount)}</td>
+                    <td className="small text-break">{r.reason}</td>
                     <td>
                       <span className={`badge rounded-pill ${r.status === 'PROCESSED' ? 'bg-success' : r.status === 'REJECTED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
                         {r.status}
                       </span>
                     </td>
-                    <td className="small">{r.razorpayRefundId || '—'}</td>
+                    <td className="small text-break">{r.razorpayRefundId || '—'}</td>
                     <td>
                       {r.status === 'REQUESTED' ? (
-                        <div className="d-flex gap-2">
+                        <div className="d-flex flex-wrap gap-1" style={{ minWidth: 140 }}>
                           <button type="button" className="btn btn-success btn-sm rounded-pill" onClick={() => openModal(r, 'PROCESS')}>
                             Process Refund
                           </button>
@@ -134,7 +134,7 @@ export default function AdminRefundsPage() {
           style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
           onClick={() => !submitting && setModalState(null)}
         >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleConfirmAction} className="modal-content rounded-4 border-0 shadow-lg">
               <div className="modal-header border-0">
                 <h5 className="modal-title fw-bold">

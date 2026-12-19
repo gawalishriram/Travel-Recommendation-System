@@ -68,7 +68,7 @@ export default function AdminPackagesPage() {
           <div className="spinner-border text-primary" />
         </div>
       ) : (
-        <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
           <div className="table-responsive">
             <table className="table align-middle mb-0">
               <thead className="table-light">
@@ -100,7 +100,7 @@ export default function AdminPackagesPage() {
                       </button>
                     </td>
                     <td>
-                      <div className="d-flex gap-2">
+                      <div className="d-flex flex-wrap gap-1">
                         <Link to={`/admin/packages/edit/${p.packageId}`} className="btn btn-outline-primary btn-sm rounded-pill">
                           Edit
                         </Link>

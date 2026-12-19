@@ -35,7 +35,7 @@ export default function AdminNotificationsPage() {
   return (
     <AdminLayout title="Notifications" subtitle="Platform alerts and approval notifications">
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -46,12 +46,12 @@ export default function AdminNotificationsPage() {
           <div className="list-group list-group-flush">
             {items.map((n) => (
               <div key={n.notificationId || n.id} className="list-group-item px-0 py-3">
-                <div className="d-flex justify-content-between align-items-start">
-                  <div>
-                    <div className="fw-semibold">{n.title || 'Notification'}</div>
-                    <div className="small text-muted">{n.message}</div>
+                <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                  <div className="min-w-0 flex-grow-1">
+                    <div className="fw-semibold text-break">{n.title || 'Notification'}</div>
+                    <div className="small text-muted text-break">{n.message}</div>
                   </div>
-                  <small className="text-muted">
+                  <small className="text-muted flex-shrink-0">
                     {n.createdAt ? new Date(n.createdAt).toLocaleString() : ''}
                   </small>
                 </div>

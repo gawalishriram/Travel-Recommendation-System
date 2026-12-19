@@ -99,17 +99,17 @@ export default function AdminApprovalsPage({ type = 'DESTINATIONS' }) {
           {items.map((item) => {
             const id = isPackages ? item.packageId : item.destinationId;
             return (
-              <div key={id} className="bg-white rounded-4 border p-4 shadow-sm">
+              <div key={id} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
                 <div className="d-flex justify-content-between align-items-start flex-wrap gap-3">
-                  <div>
-                    <div className="d-flex align-items-center gap-2 mb-1">
+                  <div className="min-w-0 flex-grow-1">
+                    <div className="d-flex align-items-center flex-wrap gap-2 mb-1">
                       <span className="badge bg-warning-subtle text-warning-emphasis rounded-pill">
                         {item.hasPendingUpdate ? 'PENDING UPDATE' : item.approvalStatus}
                       </span>
                       <small className="text-muted">Submitted by: {item.createdByName || 'Contributor'}</small>
                     </div>
-                    <h5 className="fw-bold mb-1">{item.name}</h5>
-                    <p className="text-muted small mb-2">{item.description}</p>
+                    <h5 className="fw-bold mb-1 text-break">{item.name}</h5>
+                    <p className="text-muted small mb-2 text-break">{item.description}</p>
                     <div className="small text-secondary">
                       {isPackages ? (
                         <>
@@ -124,7 +124,7 @@ export default function AdminApprovalsPage({ type = 'DESTINATIONS' }) {
                       )}
                     </div>
                   </div>
-                  <div className="d-flex gap-2">
+                  <div className="d-flex flex-wrap gap-2">
                     <button
                       type="button"
                       className="btn btn-success btn-sm rounded-pill px-3"
@@ -155,7 +155,7 @@ export default function AdminApprovalsPage({ type = 'DESTINATIONS' }) {
           style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
           onClick={() => !submitting && setRejectTarget(null)}
         >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleConfirmReject} className="modal-content rounded-4 border-0 shadow-lg">
               <div className="modal-header border-0">
                 <h5 className="modal-title fw-bold">

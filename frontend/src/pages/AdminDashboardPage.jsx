@@ -9,7 +9,7 @@ import AlertBanner from '../components/AlertBanner';
 function SimpleBarChart({ title, items, labelKey, valueKey, color = '#2563eb', formatVal = (v) => v }) {
   const max = Math.max(1, ...(items || []).map((i) => Number(i[valueKey] || 0)));
   return (
-    <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
+    <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
       <h6 className="fw-bold mb-3">{title}</h6>
       {!items || items.length === 0 ? (
         <p className="text-muted small mb-0">No recorded data yet.</p>
@@ -20,9 +20,9 @@ function SimpleBarChart({ title, items, labelKey, valueKey, color = '#2563eb', f
             const pct = Math.max(4, Math.round((val / max) * 100));
             return (
               <div key={idx}>
-                <div className="d-flex justify-content-between small mb-1">
-                  <span className="fw-semibold text-dark">{item[labelKey]}</span>
-                  <span className="fw-bold">{formatVal(val)}</span>
+                <div className="d-flex justify-content-between align-items-baseline gap-2 small mb-1">
+                  <span className="fw-semibold text-dark text-break min-w-0">{item[labelKey]}</span>
+                  <span className="fw-bold flex-shrink-0">{formatVal(val)}</span>
                 </div>
                 <div className="progress" style={{ height: 10 }}>
                   <div className="progress-bar rounded-pill" style={{ width: `${pct}%`, background: color }} />
@@ -90,7 +90,7 @@ export default function AdminDashboardPage() {
           <h3 className="fw-bold mb-1">Platform Overview</h3>
           <p className="text-muted small mb-0">Live metrics calculated directly from MySQL records.</p>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           <Link to="/admin/approvals/destinations" className="btn btn-warning btn-sm rounded-pill px-3 fw-semibold">
             Review Approvals ({summary?.pendingApprovals ?? 0})
           </Link>
@@ -103,21 +103,19 @@ export default function AdminDashboardPage() {
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-4" />
 
       {loading ? (
-        <div className="bg-white rounded-4 border p-5 text-center">
+        <div className="bg-white rounded-4 border p-4 p-sm-5 text-center">
           <div className="spinner-border text-primary" />
         </div>
       ) : (
         <>
-          <div className="row g-3 mb-4">
+          <div className="admin-kpi-grid mb-4">
             {metrics.map((m) => (
-              <div key={m.label} className="col-6 col-md-4 col-lg-2">
-                <div className="bg-white rounded-4 border p-3 shadow-sm h-100">
-                  <div className={`text-${m.color} mb-2`}>
-                    <i className={`fa-solid ${m.icon} fs-5`} />
-                  </div>
-                  <div className="fs-4 fw-bold text-dark">{m.value}</div>
-                  <small className="text-muted">{m.label}</small>
+              <div key={m.label} className="bg-white rounded-4 border p-3 shadow-sm h-100">
+                <div className={`text-${m.color} mb-2`}>
+                  <i className={`fa-solid ${m.icon} fs-5`} />
                 </div>
+                <div className="fs-4 fw-bold text-dark text-break">{m.value}</div>
+                <small className="text-muted d-block">{m.label}</small>
               </div>
             ))}
           </div>
@@ -164,7 +162,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* RECENT LOGGED-IN USERS */}
-          <div className="bg-white rounded-4 border p-4 shadow-sm">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
             <h5 className="fw-bold mb-3">Recent Active Accounts</h5>
             {(summary?.loggedInUsers || []).length === 0 ? (
               <p className="text-muted mb-0">No login activity recorded yet.</p>

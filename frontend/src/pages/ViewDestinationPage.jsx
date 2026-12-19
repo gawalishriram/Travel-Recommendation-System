@@ -49,7 +49,7 @@ export default function ViewDestinationPage() {
           </h2>
           <p className="text-muted mb-0">Inspect destination metadata and media.</p>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           <Link to="/admin/destinations" className="btn btn-outline-secondary rounded-pill px-4">
             <i className="fa-solid fa-arrow-left me-2" /> Back
           </Link>
@@ -94,7 +94,7 @@ export default function ViewDestinationPage() {
               />
             </div>
 
-            <div className="col-lg-7 p-4 p-lg-5">
+            <div className="col-lg-7 p-3 p-sm-4 p-lg-5">
               <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                   <span className="badge bg-light text-dark border mb-2">

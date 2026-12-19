@@ -71,7 +71,7 @@ export default function ManageBookingsPage() {
 
   return (
     <AdminLayout title="Manage Bookings" subtitle="Monitor reservations, complete trips, and handle cancellations">
-      <div className="bg-white rounded-4 border p-4 shadow-sm">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" />
@@ -96,15 +96,15 @@ export default function ManageBookingsPage() {
               <tbody>
                 {bookings.map((b) => (
                   <tr key={b.bookingId}>
-                    <td className="fw-semibold">{b.bookingReference}</td>
-                    <td className="small">{b.userName}<br /><span className="text-muted">{b.userEmail}</span></td>
+                    <td className="fw-semibold text-nowrap">{b.bookingReference}</td>
+                    <td className="small">{b.userName}<br /><span className="text-muted text-break">{b.userEmail}</span></td>
                     <td className="small">{b.packageName || b.destinationName}</td>
-                    <td className="small">{b.travelDate}</td>
+                    <td className="small text-nowrap">{b.travelDate}</td>
                     <td>{b.numberOfTravelers}</td>
-                    <td className="fw-bold">₹{formatCurrency(b.totalAmount)}</td>
+                    <td className="fw-bold text-nowrap">₹{formatCurrency(b.totalAmount)}</td>
                     <td><span className="badge bg-light text-dark border">{b.status}</span></td>
                     <td>
-                      <div className="d-flex gap-2">
+                      <div className="d-flex flex-wrap gap-1">
                         {b.status === 'CONFIRMED' && (
                           <button type="button" className="btn btn-success btn-sm rounded-pill" onClick={() => handleComplete(b.bookingId)}>
                             Complete
@@ -133,7 +133,7 @@ export default function ManageBookingsPage() {
           style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
           onClick={() => !cancelling && setCancelTarget(null)}
         >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleConfirmCancel} className="modal-content rounded-4 border-0 shadow-lg">
               <div className="modal-header border-0">
                 <h5 className="modal-title fw-bold">Cancel Booking · {cancelTarget.bookingReference}</h5>

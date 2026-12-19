@@ -188,7 +188,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
     >
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-4 shadow-sm" style={{ maxWidth: 920 }}>
+      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 920 }}>
         <div className="row g-3">
           <div className="col-md-6">
             <label className="form-label small fw-semibold">Destination Name</label>
@@ -317,7 +317,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
           </div>
         </div>
 
-        <div className="mt-4 d-flex gap-2">
+        <div className="mt-4 d-flex flex-wrap gap-2">
           <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={saving || uploading}>
             {saving ? 'Saving...' : isEdit ? 'Save Changes' : isAdmin ? 'Publish Destination' : 'Submit for Approval'}
           </button>

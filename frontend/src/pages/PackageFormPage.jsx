@@ -183,7 +183,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
     >
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-4 shadow-sm" style={{ maxWidth: 960 }}>
+      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 960 }}>
         <div className="row g-3 mb-4">
           <div className="col-md-6">
             <label className="form-label small fw-semibold">Approved Destination</label>
@@ -272,7 +272,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
 
         {/* DAY-WISE ITINERARY */}
         <div className="border-top pt-4 mb-4">
-          <div className="d-flex justify-content-between align-items-center mb-3">
+          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <h5 className="fw-bold mb-0">Day-Wise Itinerary</h5>
             <button
               type="button"
@@ -350,7 +350,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
 
         {/* AVAILABLE DEPARTURES */}
         <div className="border-top pt-4 mb-4">
-          <div className="d-flex justify-content-between align-items-center mb-3">
+          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <h5 className="fw-bold mb-0">Available Departure Dates & Seat Capacity</h5>
             <button
               type="button"
