@@ -52,7 +52,7 @@ export default function ContributorPackagesPage() {
 
   return (
     <ContributorLayout title="My Travel Packages" subtitle="Manage itineraries, departure capacity & approval status">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <span className="text-muted small">Total: {packages.length} package(s)</span>
         <Link to="/contributor/packages/add" className="btn btn-primary rounded-pill btn-sm px-3">
           <i className="fa-solid fa-plus me-1" /> Create Package

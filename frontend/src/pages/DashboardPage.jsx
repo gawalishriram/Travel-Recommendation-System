@@ -96,12 +96,12 @@ export default function DashboardPage() {
           { label: 'Verified Reviews', value: reviews.length, icon: 'fa-star', color: 'warning' },
         ].map((kpi) => (
           <div key={kpi.label} className="col-6 col-lg-3">
-            <div className="bg-white rounded-4 border p-3 shadow-sm d-flex align-items-center justify-content-between">
+            <div className="bg-white rounded-4 border p-3 shadow-sm d-flex flex-column-reverse flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 h-100">
               <div>
                 <small className="text-muted fw-semibold d-block">{kpi.label}</small>
                 <h3 className="fw-bold mb-0">{kpi.value}</h3>
               </div>
-              <div className={`bg-${kpi.color}-subtle text-${kpi.color} rounded-3 p-3`}>
+              <div className={`bg-${kpi.color}-subtle text-${kpi.color} rounded-3 p-2 p-sm-3`}>
                 <i className={`fa-solid ${kpi.icon} fs-5`} />
               </div>
             </div>

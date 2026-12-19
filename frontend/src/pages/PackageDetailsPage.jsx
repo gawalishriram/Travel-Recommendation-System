@@ -286,8 +286,7 @@ export default function PackageDetailsPage() {
                 <img
                   src={getImageUrl(gallery[activeImgIdx])}
                   alt={pkg.name}
-                  className="w-100 rounded-3 mb-3"
-                  style={{ height: 350, objectFit: 'cover' }}
+                  className="w-100 rounded-3 mb-3 package-hero-img"
                   onError={(e) => {
                     e.currentTarget.onerror = null;
                     e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;
@@ -410,7 +409,7 @@ export default function PackageDetailsPage() {
 
             {/* RIGHT: BOOKING WORKFLOW (DETAILS -> REVIEW -> PAYMENT) */}
             <div className="col-lg-5" id="bookSection">
-              <div className="bg-white rounded-4 border p-4 shadow-sm sticky-top" style={{ top: 82 }}>
+              <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm sticky-lg-top" style={{ top: 82 }}>
                 <div className="d-flex justify-content-between align-items-baseline mb-3 pb-3 border-bottom">
                   <div>
                     <small className="text-muted d-block">Price per person</small>

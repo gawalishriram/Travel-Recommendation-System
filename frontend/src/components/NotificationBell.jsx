@@ -82,7 +82,7 @@ export default function NotificationBell({ token }) {
       {open && (
         <div
           className="card border-0 shadow-lg rounded-4 position-absolute end-0 mt-2"
-          style={{ width: 340, maxWidth: '90vw', zIndex: 1200 }}
+          style={{ width: 'min(340px, calc(100vw - 24px))', zIndex: 1200 }}
         >
           <div className="card-header bg-white border-bottom d-flex justify-content-between align-items-center py-2 px-3">
             <span className="fw-bold small">Notifications</span>

@@ -86,8 +86,7 @@ export default function ViewDestinationPage() {
               <img
                 src={getImageUrl(destination.imageUrl)}
                 alt={destination.name}
-                className="w-100 h-100"
-                style={{ minHeight: 380, objectFit: 'cover' }}
+                className="w-100 h-100 view-dest-hero-img"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
                   e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;

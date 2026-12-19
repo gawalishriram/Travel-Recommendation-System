@@ -56,7 +56,7 @@ export default function ManageDestinationsPage() {
 
   return (
     <AdminLayout title="Manage Destinations" subtitle="View, publish, edit, or deactivate destinations">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <span className="text-muted small">Total: {destinations.length} destination(s)</span>
         <Link to="/admin/destinations/add" className="btn btn-primary btn-sm rounded-pill px-3">
           + Add Destination Directly

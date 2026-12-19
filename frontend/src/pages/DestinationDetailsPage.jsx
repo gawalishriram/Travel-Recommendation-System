@@ -212,8 +212,7 @@ export default function DestinationDetailsPage() {
                   <img
                     src={getImageUrl(galleryImages[activeImgIdx])}
                     alt={destination.name}
-                    className="w-100 rounded-3"
-                    style={{ height: 400, objectFit: 'cover' }}
+                    className="w-100 rounded-3 detail-hero-img"
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;

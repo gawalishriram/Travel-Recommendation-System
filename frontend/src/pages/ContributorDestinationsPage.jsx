@@ -70,7 +70,7 @@ export default function ContributorDestinationsPage({ approvalsView = false }) {
 
   return (
     <ContributorLayout title={title} subtitle="Manage your submitted destinations and review feedback">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <span className="text-muted small">
           Showing {visibleDests.length} destination(s){approvalsView ? ` and ${visiblePkgs.length} package(s)` : ''}
         </span>

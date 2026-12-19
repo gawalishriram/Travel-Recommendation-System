@@ -418,7 +418,7 @@ export default function PackagesPage() {
         {/* PAGINATION */}
         {data.totalPages > 1 && (
           <nav className="mt-4 d-flex justify-content-center">
-            <ul className="pagination">
+            <ul className="pagination flex-wrap justify-content-center gap-1">
               <li className={`page-item ${page === 0 ? 'disabled' : ''}`}>
                 <button type="button" className="page-link" onClick={() => setPage((p) => Math.max(0, p - 1))}>
                   Previous

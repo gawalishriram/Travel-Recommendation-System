@@ -332,7 +332,7 @@ export default function DestinationsPage() {
                 </button>
                 <select
                   className="form-select form-select-sm rounded-pill"
-                  style={{ width: 'auto', minWidth: 180 }}
+                  style={{ width: 'auto', minWidth: 160, maxWidth: '100%' }}
                   value={selectedCity}
                   onChange={(e) => handleSelectCity(e.target.value)}
                   aria-label="Select city manually"
@@ -650,7 +650,7 @@ export default function DestinationsPage() {
         {/* PAGINATION */}
         {data.totalPages > 1 && (
           <nav className="mt-4 d-flex justify-content-center" aria-label="Destinations pagination">
-            <ul className="pagination">
+            <ul className="pagination flex-wrap justify-content-center gap-1">
               <li className={`page-item ${page === 0 ? 'disabled' : ''}`}>
                 <button type="button" className="page-link" onClick={() => setPage((p) => Math.max(0, p - 1))}>
                   Previous

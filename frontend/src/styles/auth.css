@@ -367,9 +367,20 @@
   }
 
   .role-switch-btn {
-    padding: 9px 4px;
+    padding: 9px 6px;
     font-size: 0.78rem;
-    gap: 4px;
+    gap: 5px;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .auth-portal-header {
+    gap: 10px;
+  }
+
+  .auth-portal-header h2 {
+    font-size: 1.35rem !important;
   }
 
   .register-glass-box {

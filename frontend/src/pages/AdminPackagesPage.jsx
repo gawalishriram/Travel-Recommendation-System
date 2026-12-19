@@ -56,7 +56,7 @@ export default function AdminPackagesPage() {
 
   return (
     <AdminLayout title="Manage Travel Packages" subtitle="Create, edit, activate or remove travel packages">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <span className="text-muted small">Total packages: {packages.length}</span>
         <Link to="/admin/packages/add" className="btn btn-primary btn-sm rounded-pill px-3">
           + Create Package Directly

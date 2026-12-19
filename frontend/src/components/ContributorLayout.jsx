@@ -96,22 +96,22 @@ export default function ContributorLayout({
 
       <div className="main">
         <header className="topbar">
-          <div className="d-flex align-items-center gap-3">
+          <div className="d-flex align-items-center gap-2 gap-sm-3 min-w-0 flex-grow-1">
             <button
               type="button"
-              className="menu-btn"
+              className="menu-btn flex-shrink-0"
               onClick={() => setSidebarOpen((v) => !v)}
               aria-label="Toggle Navigation"
             >
               <i className="fa-solid fa-bars" />
             </button>
-            <div>
-              <h3 className="mb-0 fw-bold fs-5 text-dark">{title}</h3>
-              <small className="text-muted d-none d-sm-inline">{subtitle}</small>
+            <div className="min-w-0">
+              <h3 className="mb-0 fw-bold fs-5 text-dark text-truncate">{title}</h3>
+              <small className="text-muted d-none d-sm-block text-truncate">{subtitle}</small>
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex align-items-center gap-2 flex-shrink-0">
             <NotificationBell token={contributor?.token} />
             <Link to="/" className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-none d-md-inline-flex">
               Public Site
