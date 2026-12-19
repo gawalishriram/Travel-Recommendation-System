@@ -104,6 +104,8 @@ export default function FavoritesPage() {
                     <img
                       src={getImageUrl(place.imageUrl || place.image)}
                       alt={name}
+                      loading="lazy"
+                      decoding="async"
                       style={{ height: 210, width: '100%', objectFit: 'cover' }}
                       onError={(e) => {
                         e.currentTarget.onerror = null;

@@ -151,6 +151,8 @@ export default function DashboardPage() {
                   <img
                     src={getImageUrl(d.imageUrl)}
                     alt={d.name}
+                    loading="lazy"
+                    decoding="async"
                     className="travel-card-img"
                     onError={(e) => {
                       e.currentTarget.onerror = null;

@@ -576,6 +576,8 @@ export default function DestinationsPage() {
                       <img
                         src={getImageUrl(d.imageUrl)}
                         alt={d.name}
+                        loading="lazy"
+                        decoding="async"
                         className="travel-card-img"
                         onError={(e) => {
                           e.currentTarget.onerror = null;
@@ -613,7 +615,11 @@ export default function DestinationsPage() {
                         {d.location || [d.city, d.state, d.country].filter(Boolean).join(', ') || 'India'}
                       </div>
                       <p className="text-muted small flex-grow-1 mb-3">
-                        {d.description?.length > 100 ? `${d.description.slice(0, 100)}...` : d.description}
+                        {d.shortDescription
+                          ? d.shortDescription
+                          : d.description?.length > 100
+                          ? `${d.description.slice(0, 100)}...`
+                          : d.description}
                       </p>
                       <div className="d-flex justify-content-between align-items-center pt-2 border-top gap-2 flex-wrap">
                         <div>

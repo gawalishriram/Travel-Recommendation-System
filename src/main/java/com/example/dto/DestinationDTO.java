@@ -19,6 +19,9 @@ public class DestinationDTO {
     @Size(max = 120, message = "Destination name must not exceed 120 characters")
     private String name;
 
+    @Size(max = 300, message = "Short description must not exceed 300 characters")
+    private String shortDescription;
+
     @NotBlank(message = "Description is required")
     @Size(max = 4000, message = "Description must not exceed 4000 characters")
     private String description;
@@ -38,6 +41,7 @@ public class DestinationDTO {
     private Double rating;
 
     private String imageUrl;
+    private String primaryImageUrl;
     private String location;
     private String country;
     private String state;
@@ -50,6 +54,10 @@ public class DestinationDTO {
 
     private String highlights;
     private String nearbyAttractions;
+    private String activities;
+    private String accommodationInfo;
+    private String travelTips;
+    private String safetyInfo;
     private String bestTimeToVisit;
 
     private String approvalStatus;
@@ -97,6 +105,14 @@ public class DestinationDTO {
         return description;
     }
 
+    public String getShortDescription() {
+        return shortDescription;
+    }
+
+    public void setShortDescription(String shortDescription) {
+        this.shortDescription = shortDescription;
+    }
+
     public void setDescription(String description) {
         this.description = description;
     }
@@ -139,6 +155,14 @@ public class DestinationDTO {
 
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
+    }
+
+    public String getPrimaryImageUrl() {
+        return primaryImageUrl;
+    }
+
+    public void setPrimaryImageUrl(String primaryImageUrl) {
+        this.primaryImageUrl = primaryImageUrl;
     }
 
     public String getLocation() {
@@ -211,6 +235,38 @@ public class DestinationDTO {
 
     public void setNearbyAttractions(String nearbyAttractions) {
         this.nearbyAttractions = nearbyAttractions;
+    }
+
+    public String getActivities() {
+        return activities;
+    }
+
+    public void setActivities(String activities) {
+        this.activities = activities;
+    }
+
+    public String getAccommodationInfo() {
+        return accommodationInfo;
+    }
+
+    public void setAccommodationInfo(String accommodationInfo) {
+        this.accommodationInfo = accommodationInfo;
+    }
+
+    public String getTravelTips() {
+        return travelTips;
+    }
+
+    public void setTravelTips(String travelTips) {
+        this.travelTips = travelTips;
+    }
+
+    public String getSafetyInfo() {
+        return safetyInfo;
+    }
+
+    public void setSafetyInfo(String safetyInfo) {
+        this.safetyInfo = safetyInfo;
     }
 
     public String getBestTimeToVisit() {

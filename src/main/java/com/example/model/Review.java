@@ -21,6 +21,8 @@ import jakarta.persistence.Table;
     name = "reviews",
     indexes = {
         @Index(name = "idx_rev_dest", columnList = "destination_id"),
+        @Index(name = "idx_rev_dest_created", columnList = "destination_id,created_at"),
+        @Index(name = "idx_rev_reported", columnList = "reported"),
         @Index(name = "idx_rev_pkg", columnList = "package_id"),
         @Index(name = "idx_rev_booking", columnList = "booking_id", unique = true)
     }
@@ -53,6 +55,30 @@ public class Review {
 
     @Column(name = "comment", columnDefinition = "TEXT")
     private String comment;
+
+    @Column(name = "recommended")
+    private Boolean recommended = Boolean.TRUE;
+
+    @Column(name = "recommendation_reason", length = 600)
+    private String recommendationReason;
+
+    @Column(name = "aspect_notes", columnDefinition = "TEXT")
+    private String aspectNotes;
+
+    @Column(name = "verified_visit")
+    private Boolean verifiedVisit = Boolean.FALSE;
+
+    @Column(name = "helpful_count")
+    private Integer helpfulCount = 0;
+
+    @Column(name = "reported")
+    private Boolean reported = Boolean.FALSE;
+
+    @Column(name = "report_count")
+    private Integer reportCount = 0;
+
+    @Column(name = "report_reason", length = 500)
+    private String reportReason;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -126,6 +152,70 @@ public class Review {
 
     public void setComment(String comment) {
         this.comment = comment;
+    }
+
+    public Boolean getRecommended() {
+        return recommended == null || Boolean.TRUE.equals(recommended);
+    }
+
+    public void setRecommended(Boolean recommended) {
+        this.recommended = recommended != null ? recommended : Boolean.TRUE;
+    }
+
+    public String getRecommendationReason() {
+        return recommendationReason;
+    }
+
+    public void setRecommendationReason(String recommendationReason) {
+        this.recommendationReason = recommendationReason;
+    }
+
+    public String getAspectNotes() {
+        return aspectNotes;
+    }
+
+    public void setAspectNotes(String aspectNotes) {
+        this.aspectNotes = aspectNotes;
+    }
+
+    public Boolean getVerifiedVisit() {
+        return Boolean.TRUE.equals(verifiedVisit);
+    }
+
+    public void setVerifiedVisit(Boolean verifiedVisit) {
+        this.verifiedVisit = Boolean.TRUE.equals(verifiedVisit);
+    }
+
+    public Integer getHelpfulCount() {
+        return helpfulCount != null ? helpfulCount : 0;
+    }
+
+    public void setHelpfulCount(Integer helpfulCount) {
+        this.helpfulCount = helpfulCount != null ? helpfulCount : 0;
+    }
+
+    public Boolean getReported() {
+        return Boolean.TRUE.equals(reported);
+    }
+
+    public void setReported(Boolean reported) {
+        this.reported = Boolean.TRUE.equals(reported);
+    }
+
+    public Integer getReportCount() {
+        return reportCount != null ? reportCount : 0;
+    }
+
+    public void setReportCount(Integer reportCount) {
+        this.reportCount = reportCount != null ? reportCount : 0;
+    }
+
+    public String getReportReason() {
+        return reportReason;
+    }
+
+    public void setReportReason(String reportReason) {
+        this.reportReason = reportReason;
     }
 
     public Timestamp getCreatedAt() {

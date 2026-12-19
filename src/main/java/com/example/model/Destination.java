@@ -46,6 +46,9 @@ public class Destination {
     @Column(nullable = false, length = 120)
     private String name;
 
+    @Column(name = "short_description", length = 300)
+    private String shortDescription;
+
     @Column(columnDefinition = "TEXT")
     private String description;
 
@@ -89,6 +92,18 @@ public class Destination {
 
     @Column(name = "nearby_attractions", columnDefinition = "TEXT")
     private String nearbyAttractions;
+
+    @Column(name = "activities", columnDefinition = "TEXT")
+    private String activities;
+
+    @Column(name = "accommodation_info", columnDefinition = "TEXT")
+    private String accommodationInfo;
+
+    @Column(name = "travel_tips", columnDefinition = "TEXT")
+    private String travelTips;
+
+    @Column(name = "safety_info", columnDefinition = "TEXT")
+    private String safetyInfo;
 
     @Column(name = "best_time_to_visit", length = 120)
     private String bestTimeToVisit;
@@ -174,6 +189,14 @@ public class Destination {
 
     public String getDescription() {
         return description;
+    }
+
+    public String getShortDescription() {
+        return shortDescription;
+    }
+
+    public void setShortDescription(String shortDescription) {
+        this.shortDescription = shortDescription;
     }
 
     public void setDescription(String description) {
@@ -290,6 +313,38 @@ public class Destination {
 
     public void setNearbyAttractions(String nearbyAttractions) {
         this.nearbyAttractions = nearbyAttractions;
+    }
+
+    public String getActivities() {
+        return activities;
+    }
+
+    public void setActivities(String activities) {
+        this.activities = activities;
+    }
+
+    public String getAccommodationInfo() {
+        return accommodationInfo;
+    }
+
+    public void setAccommodationInfo(String accommodationInfo) {
+        this.accommodationInfo = accommodationInfo;
+    }
+
+    public String getTravelTips() {
+        return travelTips;
+    }
+
+    public void setTravelTips(String travelTips) {
+        this.travelTips = travelTips;
+    }
+
+    public String getSafetyInfo() {
+        return safetyInfo;
+    }
+
+    public void setSafetyInfo(String safetyInfo) {
+        this.safetyInfo = safetyInfo;
     }
 
     public String getBestTimeToVisit() {

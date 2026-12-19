@@ -3,6 +3,7 @@ package com.example.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,15 +14,30 @@ import com.example.model.Review;
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, Integer> {
 
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findByDestination_DestinationIdOrderByCreatedAtDesc(Integer destinationId);
 
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    List<Review> findByDestination_DestinationIdOrderByRatingDescCreatedAtDesc(Integer destinationId);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    List<Review> findByDestination_DestinationIdOrderByRatingAscCreatedAtDesc(Integer destinationId);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    List<Review> findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(Integer destinationId);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findByUser_UserIdOrderByCreatedAtDesc(Integer userId);
 
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findAllByOrderByCreatedAtDesc();
 
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findTop10ByOrderByCreatedAtDesc();
 
     Optional<Review> findByUser_UserIdAndDestination_DestinationId(Integer userId, Integer destinationId);
+
+    List<Review> findAllByUser_UserIdAndDestination_DestinationIdOrderByCreatedAtDesc(Integer userId, Integer destinationId);
 
     Optional<Review> findByBooking_BookingId(Integer bookingId);
 

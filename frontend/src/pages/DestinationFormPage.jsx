@@ -1,40 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getImageUrl } from '../services/api';
+import { DEFAULT_TRAVEL_FALLBACK, getImageUrl } from '../services/api';
 import { destinationService } from '../services/destinationService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ContributorLayout from '../components/ContributorLayout';
 import AdminLayout from '../components/AdminLayout';
 import AlertBanner from '../components/AlertBanner';
-
-const CITY_COORDS = {
-  pune: { lat: 18.5204, lng: 73.8567 },
-  mumbai: { lat: 19.0760, lng: 72.8777 },
-  delhi: { lat: 28.6139, lng: 77.2090 },
-  'new delhi': { lat: 28.6139, lng: 77.2090 },
-  bengaluru: { lat: 12.9716, lng: 77.5946 },
-  bangalore: { lat: 12.9716, lng: 77.5946 },
-  goa: { lat: 15.2993, lng: 74.1240 },
-  manali: { lat: 32.2432, lng: 77.1892 },
-  shimla: { lat: 31.1048, lng: 77.1734 },
-  jaipur: { lat: 26.9124, lng: 75.7873 },
-  udaipur: { lat: 24.5854, lng: 73.7125 },
-  kochi: { lat: 9.9312, lng: 76.2673 },
-  munnar: { lat: 10.0889, lng: 77.0595 },
-  shirdi: { lat: 19.7645, lng: 74.4762 },
-  lonavala: { lat: 18.7546, lng: 73.4062 },
-  mahabaleshwar: { lat: 17.9307, lng: 73.6477 },
-  varanasi: { lat: 25.3176, lng: 82.9739 },
-  rishikesh: { lat: 30.0869, lng: 78.2676 },
-  leh: { lat: 34.1526, lng: 77.5771 },
-  darjeeling: { lat: 27.0410, lng: 88.2663 },
-  ooty: { lat: 11.4102, lng: 76.6950 },
-  hyderabad: { lat: 17.3850, lng: 78.4867 },
-  chennai: { lat: 13.0827, lng: 80.2707 },
-  kolkata: { lat: 22.5726, lng: 88.3639 },
-  agra: { lat: 27.1767, lng: 78.0081 },
-};
+import InteractiveMapPicker from '../components/InteractiveMapPicker';
 
 export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
   const { id } = useParams();
@@ -44,9 +17,12 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
   const token = isAdmin ? admin?.token : contributor?.token;
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const replaceInputRef = useRef(null);
+  const [replaceIndex, setReplaceIndex] = useState(null);
 
   const [form, setForm] = useState({
     name: '',
+    shortDescription: '',
     description: '',
     country: 'India',
     state: '',
@@ -61,9 +37,14 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
     longitude: '',
     highlights: '',
     nearbyAttractions: '',
+    activities: '',
+    accommodationInfo: '',
+    travelTips: '',
+    safetyInfo: '',
     rating: '',
   });
   const [imageUrls, setImageUrls] = useState([]);
+  const [coverUrl, setCoverUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState(null);
@@ -75,6 +56,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
       .then((d) => {
         setForm({
           name: d.name || '',
+          shortDescription: d.shortDescription || '',
           description: d.description || '',
           country: d.country || 'India',
           state: d.state || '',
@@ -89,11 +71,22 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
           longitude: d.longitude != null ? String(d.longitude) : '',
           highlights: d.highlights || '',
           nearbyAttractions: d.nearbyAttractions || '',
+          activities: d.activities || '',
+          accommodationInfo: d.accommodationInfo || '',
+          travelTips: d.travelTips || '',
+          safetyInfo: d.safetyInfo || '',
           rating: d.rating != null ? String(d.rating) : '',
         });
         const imgs = (d.images || []).map((i) => i.imageUrl).filter(Boolean);
         if (d.imageUrl && !imgs.includes(d.imageUrl)) imgs.unshift(d.imageUrl);
+        const primary =
+          d.primaryImageUrl ||
+          (d.images || []).find((i) => i.isPrimary)?.imageUrl ||
+          d.imageUrl ||
+          imgs[0] ||
+          '';
         setImageUrls(imgs);
+        setCoverUrl(primary);
       })
       .catch((err) => setAlert({ type: 'danger', text: err.message || 'Unable to load destination.' }));
   }, [id, isEdit, token]);
@@ -102,12 +95,20 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
 
   const handleFilesUpload = async (e) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (files.length === 0) return;
     setUploading(true);
+    setAlert(null);
     try {
       const res = await destinationService.uploadImages(files, token);
       const added = Array.isArray(res?.imageUrls) ? res.imageUrls : [];
-      setImageUrls((prev) => [...new Set([...prev, ...added])]);
+      setImageUrls((prev) => {
+        const merged = [...new Set([...prev, ...added])];
+        if (!coverUrl && merged.length > 0) {
+          setCoverUrl(merged[0]);
+        }
+        return merged;
+      });
       showToast(`${added.length} image(s) uploaded!`, 'success');
     } catch (err) {
       setAlert({ type: 'danger', text: err.message || 'Image upload failed.' });
@@ -116,28 +117,89 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
     }
   };
 
-  const applyCityCoordinates = () => {
-    const lookupKey = (form.city || form.name || '').trim().toLowerCase();
-    const match = CITY_COORDS[lookupKey];
-    if (match) {
-      setForm((p) => ({
-        ...p,
-        latitude: String(match.lat),
-        longitude: String(match.lng),
-      }));
-      showToast(`Coordinates filled for ${form.city || form.name}!`, 'info');
-    } else {
-      showToast('City not in quick presets — please enter coordinates manually.', 'info');
+  const triggerReplaceImage = (idx) => {
+    setReplaceIndex(idx);
+    replaceInputRef.current?.click();
+  };
+
+  const handleReplaceFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || replaceIndex == null) return;
+    setUploading(true);
+    setAlert(null);
+    try {
+      const res = await destinationService.uploadImages([file], token);
+      const newUrl = res?.imageUrls?.[0];
+      if (newUrl) {
+        setImageUrls((prev) => {
+          const oldUrl = prev[replaceIndex];
+          const next = prev.map((u, i) => (i === replaceIndex ? newUrl : u));
+          if (coverUrl === oldUrl) {
+            setCoverUrl(newUrl);
+          }
+          return next;
+        });
+        showToast('Image replaced!', 'success');
+      }
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.message || 'Image replacement failed.' });
+    } finally {
+      setUploading(false);
+      setReplaceIndex(null);
     }
+  };
+
+  const moveImage = (idx, direction) => {
+    const target = idx + direction;
+    if (target < 0 || target >= imageUrls.length) return;
+    setImageUrls((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const removeImage = (url) => {
+    setImageUrls((prev) => {
+      const next = prev.filter((u) => u !== url);
+      if (coverUrl === url) {
+        setCoverUrl(next[0] || '');
+      }
+      return next;
+    });
+  };
+
+  const handleMapSelect = (loc) => {
+    setForm((prev) => ({
+      ...prev,
+      latitude: loc.latitude != null ? String(loc.latitude) : prev.latitude,
+      longitude: loc.longitude != null ? String(loc.longitude) : prev.longitude,
+      city: prev.city.trim() ? prev.city : (loc.city || prev.city),
+      state: prev.state.trim() ? prev.state : (loc.state || prev.state),
+      country: prev.country.trim() ? prev.country : (loc.country || prev.country),
+      location: loc.location || prev.location,
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.name.trim() || !form.description.trim()) {
+      setAlert({ type: 'danger', text: 'Destination name and full description are required.' });
+      return;
+    }
+    if (!form.budget || Number(form.budget) < 0) {
+      setAlert({ type: 'danger', text: 'Please enter a valid estimated budget.' });
+      return;
+    }
     setSaving(true);
     setAlert(null);
     try {
+      const activeCover = coverUrl && imageUrls.includes(coverUrl) ? coverUrl : (imageUrls[0] || null);
       const body = {
         name: form.name.trim(),
+        shortDescription: form.shortDescription.trim(),
         description: form.description.trim(),
         country: form.country.trim(),
         state: form.state.trim(),
@@ -152,9 +214,14 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
         longitude: form.longitude ? Number(form.longitude) : null,
         highlights: form.highlights.trim(),
         nearbyAttractions: form.nearbyAttractions.trim(),
+        activities: form.activities.trim(),
+        accommodationInfo: form.accommodationInfo.trim(),
+        travelTips: form.travelTips.trim(),
+        safetyInfo: form.safetyInfo.trim(),
         rating: form.rating ? Number(form.rating) : null,
         imageUrls,
-        imageUrl: imageUrls[0] || null,
+        imageUrl: activeCover,
+        primaryImageUrl: activeCover,
       };
 
       if (isEdit) {
@@ -184,18 +251,26 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
   return (
     <Layout
       title={isEdit ? 'Edit Destination' : 'Add New Destination'}
-      subtitle={isAdmin ? 'Publish or update platform destinations directly' : 'Submissions start as PENDING until reviewed by an administrator'}
+      subtitle={isAdmin ? 'Publish or update platform destinations directly' : 'Upload multiple photos, choose a cover image, and pin the exact map location'}
     >
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 920 }}>
+      <input
+        ref={replaceInputRef}
+        type="file"
+        className="d-none"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleReplaceFile}
+      />
+
+      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 960 }}>
         <div className="row g-3">
           <div className="col-md-6">
-            <label className="form-label small fw-semibold">Destination Name</label>
-            <input type="text" className="form-control" value={form.name} onChange={handleChange('name')} required />
+            <label className="form-label small fw-semibold">Destination Name *</label>
+            <input type="text" className="form-control" value={form.name} onChange={handleChange('name')} required maxLength={120} />
           </div>
           <div className="col-md-3">
-            <label className="form-label small fw-semibold">Category</label>
+            <label className="form-label small fw-semibold">Category *</label>
             <select className="form-select" value={form.category} onChange={handleChange('category')}>
               {[
                 'Mountains',
@@ -216,7 +291,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
             </select>
           </div>
           <div className="col-md-3">
-            <label className="form-label small fw-semibold">Primary Season</label>
+            <label className="form-label small fw-semibold">Primary Season *</label>
             <select className="form-select" value={form.season} onChange={handleChange('season')}>
               {['Summer', 'Winter', 'Monsoon', 'Spring', 'Autumn', 'All Year'].map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -224,21 +299,33 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
             </select>
           </div>
 
+          <div className="col-12">
+            <label className="form-label small fw-semibold">Short Description (Shown on cards, max 300 chars)</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="e.g. Misty Western Ghats hill station famous for strawberry farms, viewpoints, and lakes."
+              value={form.shortDescription}
+              onChange={handleChange('shortDescription')}
+              maxLength={300}
+            />
+          </div>
+
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">Country</label>
+            <label className="form-label small fw-semibold">Country *</label>
             <input type="text" className="form-control" value={form.country} onChange={handleChange('country')} required />
           </div>
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">State / Province</label>
+            <label className="form-label small fw-semibold">State / Province *</label>
             <input type="text" className="form-control" value={form.state} onChange={handleChange('state')} required />
           </div>
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">City</label>
+            <label className="form-label small fw-semibold">City / District *</label>
             <input type="text" className="form-control" value={form.city} onChange={handleChange('city')} required />
           </div>
 
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">Estimated Budget (₹)</label>
+            <label className="form-label small fw-semibold">Estimated Budget (₹) *</label>
             <input type="number" className="form-control" min={0} value={form.budget} onChange={handleChange('budget')} required />
           </div>
           <div className="col-md-4">
@@ -246,74 +333,173 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
             <input type="text" className="form-control" placeholder="e.g. Oct - Mar" value={form.bestTimeToVisit} onChange={handleChange('bestTimeToVisit')} />
           </div>
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">Typical Duration (Days)</label>
+            <label className="form-label small fw-semibold">Recommended Duration (Days)</label>
             <input type="number" className="form-control" min={1} value={form.typicalDurationDays} onChange={handleChange('typicalDurationDays')} />
           </div>
 
-          <div className="col-md-5">
-            <label className="form-label small fw-semibold">Latitude (Optional)</label>
-            <input type="number" step="any" className="form-control" placeholder="e.g. 32.2396" value={form.latitude} onChange={handleChange('latitude')} />
+          {/* INTERACTIVE MAP PICKER */}
+          <div className="col-12">
+            <InteractiveMapPicker
+              latitude={form.latitude}
+              longitude={form.longitude}
+              defaultSearch={[form.city || form.name, form.state].filter(Boolean).join(', ')}
+              onSelectLocation={handleMapSelect}
+            />
           </div>
-          <div className="col-md-5">
-            <label className="form-label small fw-semibold">Longitude (Optional)</label>
-            <input type="number" step="any" className="form-control" placeholder="e.g. 77.1887" value={form.longitude} onChange={handleChange('longitude')} />
+
+          <div className="col-md-4">
+            <label className="form-label small fw-semibold">Latitude</label>
+            <input type="number" step="any" className="form-control" placeholder="e.g. 17.9307" value={form.latitude} onChange={handleChange('latitude')} />
           </div>
-          <div className="col-md-2 d-flex align-items-end">
-            <button
-              type="button"
-              className="btn btn-outline-primary w-100"
-              onClick={applyCityCoordinates}
-              title="Auto-fill GPS coordinates based on City"
-            >
-              <i className="fa-solid fa-location-crosshairs me-1" /> Auto GPS
-            </button>
+          <div className="col-md-4">
+            <label className="form-label small fw-semibold">Longitude</label>
+            <input type="number" step="any" className="form-control" placeholder="e.g. 73.6477" value={form.longitude} onChange={handleChange('longitude')} />
+          </div>
+          <div className="col-md-4">
+            <label className="form-label small fw-semibold">Display Location Label</label>
+            <input type="text" className="form-control" placeholder="City, State, Country" value={form.location} onChange={handleChange('location')} />
           </div>
 
           <div className="col-12">
-            <label className="form-label small fw-semibold">Description</label>
+            <label className="form-label small fw-semibold">Full Description *</label>
             <textarea className="form-control" rows={4} value={form.description} onChange={handleChange('description')} required />
           </div>
 
           <div className="col-md-6">
-            <label className="form-label small fw-semibold">Highlights</label>
-            <textarea className="form-control" rows={2} value={form.highlights} onChange={handleChange('highlights')} />
+            <label className="form-label small fw-semibold">Popular Attractions</label>
+            <textarea className="form-control" rows={2} placeholder="e.g. Venna Lake, Arthur's Seat, Pratapgad Fort..." value={form.nearbyAttractions} onChange={handleChange('nearbyAttractions')} />
           </div>
           <div className="col-md-6">
-            <label className="form-label small fw-semibold">Nearby Attractions</label>
-            <textarea className="form-control" rows={2} value={form.nearbyAttractions} onChange={handleChange('nearbyAttractions')} />
+            <label className="form-label small fw-semibold">Highlights</label>
+            <textarea className="form-control" rows={2} placeholder="Key sunrise/sunset points, lakes, waterfalls..." value={form.highlights} onChange={handleChange('highlights')} />
           </div>
 
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Activities</label>
+            <textarea className="form-control" rows={2} placeholder="e.g. Boating, trekking, strawberry picking, sightseeing..." value={form.activities} onChange={handleChange('activities')} />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Accommodation Information</label>
+            <textarea className="form-control" rows={2} placeholder="e.g. Valley-view resorts, eco-homestays, budget cottages..." value={form.accommodationInfo} onChange={handleChange('accommodationInfo')} />
+          </div>
+
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Travel Tips</label>
+            <textarea className="form-control" rows={2} placeholder="Best transport routes, local passes, packing advice..." value={form.travelTips} onChange={handleChange('travelTips')} />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Safety Information</label>
+            <textarea className="form-control" rows={2} placeholder="Monsoon road advisories, cliff viewpoints caution..." value={form.safetyInfo} onChange={handleChange('safetyInfo')} />
+          </div>
+
+          {/* MULTIPLE IMAGES & COVER SELECTION */}
           <div className="col-12">
-            <label className="form-label small fw-semibold">Destination Images (Multiple allowed, max 5MB each)</label>
-            <input
-              type="file"
-              className="form-control"
-              multiple
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleFilesUpload}
-              disabled={uploading}
-            />
-            {imageUrls.length > 0 && (
-              <div className="d-flex flex-wrap gap-3 mt-3">
-                {imageUrls.map((url, idx) => (
-                  <div key={url} className="position-relative">
-                    <img
-                      src={getImageUrl(url)}
-                      alt={`Upload ${idx + 1}`}
-                      style={{ width: 110, height: 80, objectFit: 'cover', borderRadius: 10 }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm rounded-circle position-absolute top-0 end-0"
-                      style={{ width: 24, height: 24, padding: 0, lineHeight: 1 }}
-                      onClick={() => setImageUrls((prev) => prev.filter((u) => u !== url))}
-                    >
-                      ×
-                    </button>
+            <div className="p-3 rounded-4 border bg-light">
+              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <label className="form-label fw-bold small mb-0">
+                    <i className="fa-solid fa-images text-primary me-2" />
+                    Destination Photographs ({imageUrls.length})
+                  </label>
+                  <div className="small text-muted">
+                    Upload multiple photos, reorder them, replace any slot, and choose which photo is the <strong>Main Cover</strong>.
                   </div>
-                ))}
+                </div>
+                <label className={`btn btn-primary btn-sm rounded-pill px-3 ${uploading ? 'disabled' : ''}`}>
+                  <i className={`fa-solid ${uploading ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'} me-1`} />
+                  {uploading ? 'Optimizing & Uploading...' : 'Upload Images'}
+                  <input
+                    type="file"
+                    className="d-none"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleFilesUpload}
+                    disabled={uploading}
+                  />
+                </label>
               </div>
-            )}
+
+              {imageUrls.length === 0 ? (
+                <div className="text-center py-4 bg-white rounded-3 border border-dashed text-muted small">
+                  No images uploaded yet. Upload one or more destination photographs above.
+                </div>
+              ) : (
+                <div className="row g-3 mt-1">
+                  {imageUrls.map((url, idx) => {
+                    const isCover = (coverUrl || imageUrls[0]) === url;
+                    return (
+                      <div key={`${url}-${idx}`} className="col-12 col-sm-6 col-md-4">
+                        <div className={`bg-white rounded-4 overflow-hidden border shadow-sm h-100 d-flex flex-column ${isCover ? 'border-primary border-2' : ''}`}>
+                          <div className="position-relative">
+                            <img
+                              src={getImageUrl(url)}
+                              alt={`Destination preview ${idx + 1}`}
+                              className="w-100"
+                              style={{ height: 145, objectFit: 'cover' }}
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = DEFAULT_TRAVEL_FALLBACK;
+                              }}
+                            />
+                            <span
+                              className={`badge position-absolute top-0 start-0 m-2 rounded-pill ${isCover ? 'bg-primary' : 'bg-dark bg-opacity-75'}`}
+                            >
+                              {isCover ? '★ Main Cover' : `Gallery #${idx + 1}`}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm rounded-circle position-absolute top-0 end-0 m-2"
+                              style={{ width: 26, height: 26, padding: 0, lineHeight: 1 }}
+                              aria-label="Remove image"
+                              onClick={() => removeImage(url)}
+                            >
+                              ×
+                            </button>
+                          </div>
+
+                          <div className="p-2 d-flex flex-wrap gap-1 mt-auto">
+                            <button
+                              type="button"
+                              className={`btn btn-sm rounded-pill flex-grow-1 ${isCover ? 'btn-primary' : 'btn-outline-primary'}`}
+                              onClick={() => setCoverUrl(url)}
+                              disabled={isCover}
+                            >
+                              {isCover ? 'Selected Cover' : 'Set as Cover'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline-secondary btn-sm rounded-pill"
+                              title="Replace image"
+                              onClick={() => triggerReplaceImage(idx)}
+                            >
+                              <i className="fa-solid fa-arrows-rotate" />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline-secondary btn-sm rounded-pill"
+                              title="Move earlier"
+                              disabled={idx === 0}
+                              onClick={() => moveImage(idx, -1)}
+                            >
+                              <i className="fa-solid fa-arrow-left" />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline-secondary btn-sm rounded-pill"
+                              title="Move later"
+                              disabled={idx === imageUrls.length - 1}
+                              onClick={() => moveImage(idx, 1)}
+                            >
+                              <i className="fa-solid fa-arrow-right" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

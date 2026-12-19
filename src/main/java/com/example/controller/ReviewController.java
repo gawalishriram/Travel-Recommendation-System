@@ -9,7 +9,9 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.dto.ReviewDTO;
@@ -28,8 +30,15 @@ public class ReviewController {
     }
 
     @GetMapping("/destinations/{id}/reviews")
-    public ResponseEntity<List<ReviewDTO>> getReviews(@PathVariable Integer id) {
-        return ResponseEntity.ok(reviewService.getReviewsForDestination(id));
+    public ResponseEntity<List<ReviewDTO>> getReviews(
+            @PathVariable Integer id,
+            @RequestParam(required = false, defaultValue = "recent") String sortBy) {
+        return ResponseEntity.ok(reviewService.getReviewsForDestination(id, sortBy));
+    }
+
+    @GetMapping("/destinations/{id}/reviews/summary")
+    public ResponseEntity<Map<String, Object>> getReviewSummary(@PathVariable Integer id) {
+        return ResponseEntity.ok(reviewService.getReviewSummaryForDestination(id));
     }
 
     @PostMapping("/destinations/{id}/review")
@@ -39,13 +48,39 @@ public class ReviewController {
             Authentication authentication) {
         Integer userId = extractUserId(authentication);
         ReviewDTO saved = request.getBookingId() != null
-                ? reviewService.submitBookingReview(userId, request.getBookingId(), request.getRating(), request.getComment())
-                : reviewService.addOrUpdateReview(userId, id, request.getRating(), request.getComment());
+                ? reviewService.submitBookingReview(userId, request.getBookingId(), request)
+                : reviewService.submitDestinationReview(userId, id, request);
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Thank you! Your review has been published.",
                 "review", saved
+        ));
+    }
+
+    @PutMapping("/destinations/{id}/review")
+    public ResponseEntity<?> updateDestinationReview(
+            @PathVariable Integer id,
+            @Valid @RequestBody ReviewRequest request,
+            Authentication authentication) {
+        ReviewDTO updated = reviewService.updateDestinationReview(extractUserId(authentication), id, request);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Your review has been updated.",
+                "review", updated
+        ));
+    }
+
+    @PutMapping("/reviews/{reviewId}")
+    public ResponseEntity<?> updateReviewById(
+            @PathVariable Integer reviewId,
+            @Valid @RequestBody ReviewRequest request,
+            Authentication authentication) {
+        ReviewDTO updated = reviewService.updateReviewById(extractUserId(authentication), reviewId, request);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Your review has been updated.",
+                "review", updated
         ));
     }
 
@@ -57,13 +92,33 @@ public class ReviewController {
         ReviewDTO saved = reviewService.submitBookingReview(
                 extractUserId(authentication),
                 bookingId,
-                request.getRating(),
-                request.getComment()
+                request
         );
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Review submitted successfully.",
                 "review", saved
+        ));
+    }
+
+    @PostMapping("/reviews/{reviewId}/helpful")
+    public ResponseEntity<Map<String, Object>> toggleHelpful(
+            @PathVariable Integer reviewId,
+            Authentication authentication) {
+        return ResponseEntity.ok(reviewService.toggleHelpfulVote(reviewId, extractUserId(authentication)));
+    }
+
+    @PostMapping("/reviews/{reviewId}/report")
+    public ResponseEntity<?> reportReview(
+            @PathVariable Integer reviewId,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication authentication) {
+        String reason = body != null ? body.get("reason") : null;
+        ReviewDTO updated = reviewService.reportReview(reviewId, extractUserId(authentication), reason);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Review reported for administrator moderation.",
+                "review", updated
         ));
     }
 
@@ -80,6 +135,16 @@ public class ReviewController {
     @GetMapping("/admin/reviews")
     public ResponseEntity<List<ReviewDTO>> getAllReviewsAdmin() {
         return ResponseEntity.ok(reviewService.getAllReviewsAdmin());
+    }
+
+    @PutMapping("/admin/reviews/{reviewId}/dismiss-report")
+    public ResponseEntity<?> dismissReviewReport(@PathVariable Integer reviewId) {
+        ReviewDTO updated = reviewService.dismissReviewReport(reviewId);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Report dismissed.",
+                "review", updated
+        ));
     }
 
     @DeleteMapping("/destinations/{id}/review")

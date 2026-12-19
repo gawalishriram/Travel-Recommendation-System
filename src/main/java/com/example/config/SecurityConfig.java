@@ -89,6 +89,7 @@ public class SecurityConfig {
                     "/destinations/*/similar",
                     "/destinations/*",
                     "/destinations/*/reviews",
+                    "/destinations/*/reviews/summary",
                     "/packages",
                     "/packages/page",
                     "/packages/destination/*",
@@ -97,10 +98,12 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(HttpMethod.POST, "/destinations/*/view").permitAll()
 
-                // Reviews: Traveler only
-                .requestMatchers(HttpMethod.POST, "/destinations/*/review", "/reviews/**").hasRole("USER")
-                .requestMatchers(HttpMethod.DELETE, "/destinations/*/review", "/reviews/**").hasRole("USER")
+                // Reviews: Traveler only (Contributors blocked from manipulating ratings)
+                .requestMatchers(HttpMethod.POST, "/destinations/*/review", "/reviews/booking/**").hasRole("USER")
+                .requestMatchers(HttpMethod.PUT, "/destinations/*/review", "/reviews/*").hasRole("USER")
+                .requestMatchers(HttpMethod.DELETE, "/destinations/*/review", "/reviews/*").hasRole("USER")
                 .requestMatchers(HttpMethod.GET, "/reviews/my").hasRole("USER")
+                .requestMatchers(HttpMethod.POST, "/reviews/*/helpful", "/reviews/*/report").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/destinations/*/rate", "/destinations/rate/**").hasAnyRole("USER", "ADMIN")
 
                 // Contributor routes

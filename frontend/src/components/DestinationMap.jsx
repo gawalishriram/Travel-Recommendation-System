@@ -106,9 +106,15 @@ export default function DestinationMap({
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 });
     }
 
-    setTimeout(() => {
-      map.invalidateSize();
+    const resizeTimer = setTimeout(() => {
+      if (mapInstanceRef.current === map && containerRef.current) {
+        map.invalidateSize();
+      }
     }, 150);
+
+    return () => {
+      clearTimeout(resizeTimer);
+    };
   }, [destinations, origin, onSelectDestination]);
 
   useEffect(() => {

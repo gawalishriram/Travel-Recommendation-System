@@ -8,7 +8,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -123,37 +125,49 @@ public class RecommendationServiceImpl implements RecommendationService {
 
         List<DestinationDTO> recommended = getPersonalizedFeed(userId).stream().limit(6).toList();
 
-        List<DestinationDTO> trending = approved.stream()
+        List<Destination> trendingEntities = approved.stream()
                 .sorted(Comparator
                         .comparing((Destination d) -> d.getPopularityScore() != null ? d.getPopularityScore() : 0, Comparator.reverseOrder())
                         .thenComparing(d -> d.getRating() != null ? d.getRating() : 0.0, Comparator.reverseOrder()))
                 .limit(6)
-                .map(d -> toDTO(d, null, null, 1, false))
                 .toList();
 
-        List<DestinationDTO> budgetFriendly = approved.stream()
+        List<Destination> budgetEntities = approved.stream()
                 .filter(d -> d.getBudget() != null)
                 .sorted(Comparator.comparing(Destination::getBudget))
                 .limit(6)
-                .map(d -> toDTO(d, null, null, 1, false))
                 .toList();
 
-        List<DestinationDTO> weekendGetaways = approved.stream()
+        List<Destination> weekendEntities = approved.stream()
                 .filter(d -> (d.getTypicalDurationDays() != null && d.getTypicalDurationDays() <= 3)
                         || (d.getCategory() != null && d.getCategory().toLowerCase().contains("weekend")))
                 .sorted(Comparator
                         .comparing((Destination d) -> d.getRating() != null ? d.getRating() : 0.0, Comparator.reverseOrder()))
                 .limit(6)
-                .map(d -> toDTO(d, null, null, 1, false))
                 .toList();
 
-        if (weekendGetaways.isEmpty()) {
-            weekendGetaways = approved.stream()
+        if (weekendEntities.isEmpty()) {
+            weekendEntities = approved.stream()
                     .filter(d -> d.getTypicalDurationDays() == null || d.getTypicalDurationDays() <= 4)
                     .limit(6)
-                    .map(d -> toDTO(d, null, null, 1, false))
                     .toList();
         }
+
+        List<Destination> allNeeded = new ArrayList<>();
+        allNeeded.addAll(trendingEntities);
+        allNeeded.addAll(budgetEntities);
+        allNeeded.addAll(weekendEntities);
+        BatchMeta meta = loadBatchMeta(allNeeded);
+
+        List<DestinationDTO> trending = trendingEntities.stream()
+                .map(d -> toDTO(d, null, null, 1, false, meta))
+                .toList();
+        List<DestinationDTO> budgetFriendly = budgetEntities.stream()
+                .map(d -> toDTO(d, null, null, 1, false, meta))
+                .toList();
+        List<DestinationDTO> weekendGetaways = weekendEntities.stream()
+                .map(d -> toDTO(d, null, null, 1, false, meta))
+                .toList();
 
         Map<String, List<DestinationDTO>> sections = new LinkedHashMap<>();
         sections.put("recommendedForYou", recommended);
@@ -266,13 +280,17 @@ public class RecommendationServiceImpl implements RecommendationService {
             scored.add(new ScoredDestination(d, finalScore, explanation, distanceKm));
         }
 
-        return scored.stream()
+        List<ScoredDestination> sorted = scored.stream()
                 .sorted(Comparator
                         .comparingInt(ScoredDestination::score).reversed()
                         .thenComparing(sd -> sd.destination().getRating() != null ? sd.destination().getRating() : 0.0,
                                 Comparator.reverseOrder()))
+                .toList();
+
+        BatchMeta meta = loadBatchMeta(sorted.stream().map(ScoredDestination::destination).toList());
+        return sorted.stream()
                 .map(sd -> {
-                    DestinationDTO dto = toDTO(sd.destination(), sd.score(), sd.explanation(), travelers, includePackages);
+                    DestinationDTO dto = toDTO(sd.destination(), sd.score(), sd.explanation(), travelers, includePackages, meta);
                     dto.setDistanceKm(sd.distanceKm());
                     if (includePackages) {
                         dto.setMatchingPackages(pkgCache.getOrDefault(sd.destination().getDestinationId(), List.of()));
@@ -497,10 +515,37 @@ public class RecommendationServiceImpl implements RecommendationService {
         return value != null ? value.trim() : "";
     }
 
-    private DestinationDTO toDTO(Destination d, Integer matchScore, String explanation, int travelers, boolean includeTotals) {
+    private BatchMeta loadBatchMeta(List<Destination> destinations) {
+        if (destinations == null || destinations.isEmpty()) {
+            return new BatchMeta(Map.of(), Map.of());
+        }
+        List<Integer> ids = destinations.stream()
+                .map(Destination::getDestinationId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return new BatchMeta(Map.of(), Map.of());
+        }
+        Map<Integer, List<com.example.model.DestinationImage>> imagesByDest = destinationImageRepository
+                .findByDestination_DestinationIdInOrderByDestination_DestinationIdAscDisplayOrderAscImageIdAsc(ids)
+                .stream()
+                .collect(Collectors.groupingBy(img -> img.getDestination().getDestinationId()));
+
+        Map<Integer, Integer> reviewCounts = new HashMap<>();
+        for (Object[] row : reviewRepository.countReviewsByDestinationIds(ids)) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                reviewCounts.put(((Number) row[0]).intValue(), ((Number) row[1]).intValue());
+            }
+        }
+        return new BatchMeta(imagesByDest, reviewCounts);
+    }
+
+    private DestinationDTO toDTO(Destination d, Integer matchScore, String explanation, int travelers, boolean includeTotals, BatchMeta meta) {
         DestinationDTO dto = new DestinationDTO();
         dto.setDestinationId(d.getDestinationId());
         dto.setName(d.getName());
+        dto.setShortDescription(d.getShortDescription());
         dto.setDescription(d.getDescription());
         dto.setBudget(d.getBudget());
         if (includeTotals && d.getBudget() != null) {
@@ -519,27 +564,47 @@ public class RecommendationServiceImpl implements RecommendationService {
         dto.setTypicalDurationDays(d.getTypicalDurationDays());
         dto.setHighlights(d.getHighlights());
         dto.setNearbyAttractions(d.getNearbyAttractions());
+        dto.setActivities(d.getActivities());
+        dto.setAccommodationInfo(d.getAccommodationInfo());
+        dto.setTravelTips(d.getTravelTips());
+        dto.setSafetyInfo(d.getSafetyInfo());
         dto.setBestTimeToVisit(d.getBestTimeToVisit());
         dto.setApprovalStatus(d.getApprovalStatus().name());
         dto.setActive(d.isActive());
         dto.setPopularityScore(d.getPopularityScore());
         dto.setMatchScore(matchScore);
         dto.setMatchExplanation(explanation);
-        dto.setReviewCount((int) reviewRepository.countByDestination_DestinationId(d.getDestinationId()));
+        dto.setReviewCount(meta.reviewCounts().getOrDefault(d.getDestinationId(), 0));
 
-        List<DestinationImageDTO> imgs = destinationImageRepository
-                .findByDestination_DestinationIdOrderByDisplayOrderAscImageIdAsc(d.getDestinationId())
+        List<DestinationImageDTO> imgs = meta.imagesByDest().getOrDefault(d.getDestinationId(), List.of())
                 .stream()
                 .map(img -> {
                     DestinationImageDTO i = new DestinationImageDTO();
                     i.setImageId(img.getImageId());
                     i.setImageUrl(img.getImageUrl());
                     i.setIsPrimary(img.getIsPrimary());
+                    i.setDisplayOrder(img.getDisplayOrder());
                     return i;
                 })
                 .toList();
         dto.setImages(imgs);
+        dto.setImageUrls(imgs.stream().map(DestinationImageDTO::getImageUrl).toList());
+        String primaryUrl = imgs.stream()
+                .filter(i -> Boolean.TRUE.equals(i.getIsPrimary()))
+                .map(DestinationImageDTO::getImageUrl)
+                .findFirst()
+                .orElse(dto.getImageUrl());
+        if ((primaryUrl == null || primaryUrl.isBlank()) && !imgs.isEmpty()) {
+            primaryUrl = imgs.get(0).getImageUrl();
+        }
+        dto.setImageUrl(primaryUrl);
+        dto.setPrimaryImageUrl(primaryUrl);
         return dto;
+    }
+
+    private record BatchMeta(
+            Map<Integer, List<com.example.model.DestinationImage>> imagesByDest,
+            Map<Integer, Integer> reviewCounts) {
     }
 
     private record ScoredDestination(Destination destination, int score, String explanation, Double distanceKm) {

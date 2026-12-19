@@ -14,8 +14,16 @@ public class ReviewRequest {
     @Max(value = 5, message = "Rating must be at most 5")
     private Integer rating;
 
-    @Size(max = 1000, message = "Comment must not exceed 1000 characters")
+    @Size(max = 2000, message = "Comment must not exceed 2000 characters")
     private String comment;
+
+    private Boolean recommended = Boolean.TRUE;
+
+    @Size(max = 600, message = "Recommendation explanation must not exceed 600 characters")
+    private String recommendationReason;
+
+    @Size(max = 3000, message = "Aspect notes must not exceed 3000 characters")
+    private String aspectNotes;
 
     public ReviewRequest() {
     }
@@ -47,5 +55,29 @@ public class ReviewRequest {
 
     public void setComment(String comment) {
         this.comment = comment;
+    }
+
+    public Boolean getRecommended() {
+        return recommended;
+    }
+
+    public void setRecommended(Boolean recommended) {
+        this.recommended = recommended;
+    }
+
+    public String getRecommendationReason() {
+        return recommendationReason;
+    }
+
+    public void setRecommendationReason(String recommendationReason) {
+        this.recommendationReason = recommendationReason;
+    }
+
+    public String getAspectNotes() {
+        return aspectNotes;
+    }
+
+    public void setAspectNotes(String aspectNotes) {
+        this.aspectNotes = aspectNotes;
     }
 }

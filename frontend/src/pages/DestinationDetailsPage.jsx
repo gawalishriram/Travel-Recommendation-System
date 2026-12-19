@@ -12,6 +12,33 @@ import AlertBanner from '../components/AlertBanner';
 import DestinationMap from '../components/DestinationMap';
 import TravelerAdaptiveShell from '../components/TravelerAdaptiveShell';
 
+const STAR_LABELS = {
+  1: '1 star – Poor experience',
+  2: '2 stars – Below expectations',
+  3: '3 stars – Average experience',
+  4: '4 stars – Very good experience',
+  5: '5 stars – Excellent experience',
+};
+
+const EMPTY_ASPECTS = {
+  naturalBeauty: '',
+  cleanliness: '',
+  accessibility: '',
+  accommodationFood: '',
+  safety: '',
+  activitiesExpenses: '',
+};
+
+function parseAspects(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function DestinationDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -21,6 +48,8 @@ export default function DestinationDetailsPage() {
   const [destination, setDestination] = useState(null);
   const [packages, setPackages] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [reviewSummary, setReviewSummary] = useState(null);
+  const [reviewSort, setReviewSort] = useState('recent');
   const [related, setRelated] = useState([]);
   const [isFavorite, setIsFavorite] = useState(false);
   const [eligibleBooking, setEligibleBooking] = useState(null);
@@ -30,18 +59,39 @@ export default function DestinationDetailsPage() {
   const [notFound, setNotFound] = useState(false);
   const [alert, setAlert] = useState(null);
 
+  // Review form state
+  const [editingReviewId, setEditingReviewId] = useState(null);
   const [selectedRating, setSelectedRating] = useState(5);
+  const [recommended, setRecommended] = useState(true);
+  const [recommendationReason, setRecommendationReason] = useState('');
   const [comment, setComment] = useState('');
+  const [aspects, setAspects] = useState(EMPTY_ASPECTS);
+  const [showAspects, setShowAspects] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Report modal state
+  const [reportTarget, setReportTarget] = useState(null);
+  const [reportReason, setReportReason] = useState('Inappropriate or misleading content');
+  const [reporting, setReporting] = useState(false);
+
+  const loadReviewsAndSummary = useCallback(async (sortMode = reviewSort) => {
+    const [revData, sumData] = await Promise.all([
+      reviewService.getForDestination(id, sortMode).catch(() => []),
+      reviewService.getSummaryForDestination(id).catch(() => null),
+    ]);
+    setReviews(Array.isArray(revData) ? revData : []);
+    setReviewSummary(sumData);
+  }, [id, reviewSort]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setNotFound(false);
     try {
-      const [destData, pkgData, revData, similarData] = await Promise.all([
+      const [destData, pkgData, revData, sumData, similarData] = await Promise.all([
         destinationService.getById(id, user?.token),
         packageService.getByDestination(id).catch(() => []),
-        reviewService.getForDestination(id).catch(() => []),
+        reviewService.getForDestination(id, reviewSort).catch(() => []),
+        reviewService.getSummaryForDestination(id).catch(() => null),
         destinationService.getSimilar(id).catch(() => []),
       ]);
 
@@ -49,6 +99,7 @@ export default function DestinationDetailsPage() {
       setActiveImgIdx(0);
       setPackages(Array.isArray(pkgData) ? pkgData : []);
       setReviews(Array.isArray(revData) ? revData : []);
+      setReviewSummary(sumData);
       setRelated(Array.isArray(similarData) ? similarData : []);
 
       if (isUserAuthenticated && user?.token) {
@@ -74,16 +125,28 @@ export default function DestinationDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [id, isUserAuthenticated, user?.token]);
+  }, [id, isUserAuthenticated, user?.token, reviewSort]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
+  const handleSortChange = async (nextSort) => {
+    setReviewSort(nextSort);
+    await loadReviewsAndSummary(nextSort);
+  };
+
+  const myReview = useMemo(() => {
+    if (!isUserAuthenticated || !user?.userId) return null;
+    return reviews.find((r) => Number(r.userId) === Number(user.userId)) || null;
+  }, [reviews, isUserAuthenticated, user?.userId]);
+
   const galleryImages = useMemo(() => {
     const imgs = (destination?.images || []).map((i) => i.imageUrl).filter(Boolean);
-    if (destination?.imageUrl && !imgs.includes(destination.imageUrl)) {
-      imgs.unshift(destination.imageUrl);
+    const cover = destination?.primaryImageUrl || destination?.imageUrl;
+    if (cover) {
+      const rest = imgs.filter((u) => u !== cover);
+      return [cover, ...rest];
     }
     return imgs.length > 0 ? imgs : [DEFAULT_TRAVEL_FALLBACK];
   }, [destination]);
@@ -108,19 +171,57 @@ export default function DestinationDetailsPage() {
     }
   };
 
+  const startEditReview = (rev) => {
+    setEditingReviewId(rev.reviewId);
+    setSelectedRating(rev.rating || 5);
+    setRecommended(rev.recommended !== false);
+    setRecommendationReason(rev.recommendationReason || '');
+    setComment(rev.comment || '');
+    const parsed = parseAspects(rev.aspectNotes);
+    setAspects(parsed ? { ...EMPTY_ASPECTS, ...parsed } : EMPTY_ASPECTS);
+    setShowAspects(Boolean(parsed));
+  };
+
+  const resetReviewForm = () => {
+    setEditingReviewId(null);
+    setSelectedRating(5);
+    setRecommended(true);
+    setRecommendationReason('');
+    setComment('');
+    setAspects(EMPTY_ASPECTS);
+    setShowAspects(false);
+  };
+
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
-    if (!eligibleBooking) return;
+    if (!comment.trim()) {
+      setAlert({ type: 'danger', text: 'Please write a short comment about your experience.' });
+      return;
+    }
     setSubmittingReview(true);
     setAlert(null);
+
+    const filledAspects = Object.fromEntries(
+      Object.entries(aspects).filter(([, v]) => v && v.trim())
+    );
+    const payload = {
+      rating: selectedRating,
+      comment: comment.trim(),
+      recommended,
+      recommendationReason: recommendationReason.trim() || null,
+      aspectNotes: Object.keys(filledAspects).length > 0 ? JSON.stringify(filledAspects) : null,
+      bookingId: !editingReviewId && eligibleBooking ? eligibleBooking.bookingId : null,
+    };
+
     try {
-      await reviewService.submitBookingReview(
-        eligibleBooking.bookingId,
-        { rating: selectedRating, comment: comment.trim() },
-        user.token
-      );
-      setComment('');
-      showToast('Review submitted! Thank you for sharing your experience.', 'success');
+      if (editingReviewId) {
+        await reviewService.updateReviewById(editingReviewId, payload, user.token);
+        showToast('Your review has been updated!', 'success');
+      } else {
+        await reviewService.submitDestinationReview(destination.destinationId, payload, user.token);
+        showToast('Thank you! Your review has been published.', 'success');
+      }
+      resetReviewForm();
       await loadAll();
     } catch (err) {
       setAlert({ type: 'danger', text: err.message || 'Unable to submit review.' });
@@ -129,12 +230,57 @@ export default function DestinationDetailsPage() {
     }
   };
 
+  const handleDeleteOwnReview = async (reviewId) => {
+    try {
+      await reviewService.deleteReview(reviewId, user.token);
+      showToast('Your review was deleted.', 'info');
+      resetReviewForm();
+      await loadAll();
+    } catch (err) {
+      showToast(err.message || 'Unable to delete review.', 'error');
+    }
+  };
+
+  const handleToggleHelpful = async (reviewId) => {
+    if (!isUserAuthenticated) {
+      showToast('Sign in as a traveler to vote reviews helpful.', 'warning');
+      return;
+    }
+    try {
+      await reviewService.toggleHelpful(reviewId, user.token);
+      await loadReviewsAndSummary();
+    } catch (err) {
+      showToast(err.message || 'Unable to update helpful vote.', 'error');
+    }
+  };
+
+  const handleConfirmReport = async (e) => {
+    e.preventDefault();
+    if (!reportTarget) return;
+    setReporting(true);
+    try {
+      await reviewService.reportReview(reportTarget.reviewId, reportReason.trim(), user.token);
+      showToast('Review reported for administrator moderation.', 'info');
+      setReportTarget(null);
+      await loadReviewsAndSummary();
+    } catch (err) {
+      showToast(err.message || 'Could not submit report.', 'error');
+    } finally {
+      setReporting(false);
+    }
+  };
+
   const hasCoordinates = destination?.latitude != null && destination?.longitude != null;
+  const totalReviews = reviewSummary?.totalReviews ?? reviews.length;
+  const avgRating = reviewSummary?.averageRating ?? Number(destination?.rating || 0);
+  const recommendedPct = totalReviews > 0
+    ? Math.round(((reviewSummary?.recommendedCount ?? 0) / totalReviews) * 100)
+    : null;
 
   return (
     <TravelerAdaptiveShell
       title={destination?.name || 'Destination Details'}
-      subtitle="Gallery, highlights, map location, packages & verified reviews"
+      subtitle="Gallery, highlights, map location, packages & traveler reviews"
     >
       <div className="container py-4">
         <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
@@ -176,10 +322,19 @@ export default function DestinationDetailsPage() {
                   )}
                   <span className="badge bg-warning-subtle text-dark rounded-pill px-3 py-2">
                     <i className="fa-solid fa-star text-warning me-1" />
-                    {Number(destination.rating || 0).toFixed(1)} ({reviews.length} reviews)
+                    {Number(avgRating || 0).toFixed(1)} ({totalReviews} reviews)
                   </span>
+                  {recommendedPct != null && (
+                    <span className="badge bg-success-subtle text-success rounded-pill px-3 py-2">
+                      <i className="fa-solid fa-thumbs-up me-1" />
+                      {recommendedPct}% Recommend
+                    </span>
+                  )}
                 </div>
                 <h1 className="fw-bold mb-1">{destination.name}</h1>
+                {destination.shortDescription && (
+                  <p className="text-secondary mb-1">{destination.shortDescription}</p>
+                )}
                 <p className="text-muted mb-0">
                   <i className="fa-solid fa-location-dot text-primary me-1" />
                   {[destination.city, destination.state, destination.country].filter(Boolean).join(', ') ||
@@ -212,6 +367,8 @@ export default function DestinationDetailsPage() {
                   <img
                     src={getImageUrl(galleryImages[activeImgIdx])}
                     alt={destination.name}
+                    fetchPriority="high"
+                    decoding="async"
                     className="w-100 rounded-3 detail-hero-img"
                     onError={(e) => {
                       e.currentTarget.onerror = null;
@@ -225,6 +382,8 @@ export default function DestinationDetailsPage() {
                           key={idx}
                           src={getImageUrl(imgUrl)}
                           alt={`${destination.name} ${idx + 1}`}
+                          loading="lazy"
+                          decoding="async"
                           className={`gallery-thumb ${activeImgIdx === idx ? 'active' : ''}`}
                           onClick={() => setActiveImgIdx(idx)}
                           onError={(e) => {
@@ -287,40 +446,72 @@ export default function DestinationDetailsPage() {
               </div>
             </div>
 
-            {/* DESCRIPTION, ATTRACTIONS & INTERACTIVE LEAFLET MAP */}
+            {/* DESCRIPTION, RICH DETAILS & INTERACTIVE LEAFLET MAP */}
             <div className="row g-4 mb-5">
               <div className="col-lg-7">
-                <div className="bg-white rounded-4 border p-4 shadow-sm mb-4">
+                <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm mb-4">
                   <h4 className="fw-bold mb-3">About {destination.name}</h4>
                   <p className="text-secondary lh-lg mb-0">{destination.description}</p>
                 </div>
 
-                {(destination.highlights || destination.nearbyAttractions) && (
-                  <div className="bg-white rounded-4 border p-4 shadow-sm">
-                    {destination.highlights && (
-                      <div className="mb-4">
-                        <h5 className="fw-bold mb-2">
-                          <i className="fa-solid fa-sparkles text-primary me-2" />
-                          Highlights
-                        </h5>
-                        <p className="text-secondary mb-0">{destination.highlights}</p>
-                      </div>
-                    )}
-                    {destination.nearbyAttractions && (
-                      <div>
-                        <h5 className="fw-bold mb-2">
-                          <i className="fa-solid fa-binoculars text-primary me-2" />
-                          Nearby Attractions
-                        </h5>
-                        <p className="text-secondary mb-0">{destination.nearbyAttractions}</p>
-                      </div>
-                    )}
+                {(destination.highlights || destination.nearbyAttractions || destination.activities || destination.accommodationInfo || destination.travelTips || destination.safetyInfo) && (
+                  <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
+                    <div className="row g-3">
+                      {destination.highlights && (
+                        <div className="col-md-6">
+                          <h6 className="fw-bold mb-1">
+                            <i className="fa-solid fa-sparkles text-primary me-2" />Highlights
+                          </h6>
+                          <p className="small text-secondary mb-0">{destination.highlights}</p>
+                        </div>
+                      )}
+                      {destination.nearbyAttractions && (
+                        <div className="col-md-6">
+                          <h6 className="fw-bold mb-1">
+                            <i className="fa-solid fa-binoculars text-primary me-2" />Popular Attractions
+                          </h6>
+                          <p className="small text-secondary mb-0">{destination.nearbyAttractions}</p>
+                        </div>
+                      )}
+                      {destination.activities && (
+                        <div className="col-md-6">
+                          <h6 className="fw-bold mb-1">
+                            <i className="fa-solid fa-person-hiking text-primary me-2" />Activities
+                          </h6>
+                          <p className="small text-secondary mb-0">{destination.activities}</p>
+                        </div>
+                      )}
+                      {destination.accommodationInfo && (
+                        <div className="col-md-6">
+                          <h6 className="fw-bold mb-1">
+                            <i className="fa-solid fa-hotel text-primary me-2" />Accommodation
+                          </h6>
+                          <p className="small text-secondary mb-0">{destination.accommodationInfo}</p>
+                        </div>
+                      )}
+                      {destination.travelTips && (
+                        <div className="col-md-6">
+                          <h6 className="fw-bold mb-1">
+                            <i className="fa-solid fa-lightbulb text-warning me-2" />Travel Tips
+                          </h6>
+                          <p className="small text-secondary mb-0">{destination.travelTips}</p>
+                        </div>
+                      )}
+                      {destination.safetyInfo && (
+                        <div className="col-md-6">
+                          <h6 className="fw-bold mb-1">
+                            <i className="fa-solid fa-shield-halved text-success me-2" />Safety Information
+                          </h6>
+                          <p className="small text-secondary mb-0">{destination.safetyInfo}</p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
 
               <div className="col-lg-5">
-                <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
+                <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
                   <h5 className="fw-bold mb-3">
                     <i className="fa-solid fa-map-location-dot text-primary me-2" />
                     Interactive Location Map
@@ -378,6 +569,8 @@ export default function DestinationDetailsPage() {
                         <img
                           src={getImageUrl(pkg.primaryImageUrl)}
                           alt={pkg.name}
+                          loading="lazy"
+                          decoding="async"
                           className="travel-card-img"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
@@ -416,65 +609,346 @@ export default function DestinationDetailsPage() {
               )}
             </section>
 
-            {/* REVIEWS */}
-            <section className="mb-5">
-              <div className="bg-white rounded-4 border p-4 shadow-sm">
-                <h3 className="fw-bold mb-3">Verified Traveler Reviews ({reviews.length})</h3>
+            {/* TRAVELER REVIEWS, RATINGS & RECOMMENDATIONS */}
+            <section className="mb-5" id="reviewsSection">
+              <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
+                <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+                  <div>
+                    <h3 className="fw-bold mb-1">Traveler Reviews &amp; Ratings ({totalReviews})</h3>
+                    <p className="text-muted small mb-0">
+                      Honest ratings, travel experience notes, and visit recommendations from travelers
+                    </p>
+                  </div>
+                  <div className="d-flex align-items-center gap-2">
+                    <label htmlFor="reviewSortSelect" className="small fw-semibold text-muted text-nowrap">Sort by:</label>
+                    <select
+                      id="reviewSortSelect"
+                      className="form-select form-select-sm rounded-pill"
+                      value={reviewSort}
+                      onChange={(e) => handleSortChange(e.target.value)}
+                    >
+                      <option value="recent">Most Recent</option>
+                      <option value="highest">Highest Rated</option>
+                      <option value="lowest">Lowest Rated</option>
+                      <option value="helpful">Most Helpful</option>
+                    </select>
+                  </div>
+                </div>
 
-                {eligibleBooking && (
-                  <form onSubmit={handleReviewSubmit} className="bg-light rounded-4 p-3 mb-4 border">
-                    <h6 className="fw-bold mb-2">
-                      Review your completed trip ({eligibleBooking.bookingReference})
-                    </h6>
-                    <div className="d-flex align-items-center gap-2 mb-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          className="btn btn-link p-0 text-decoration-none fs-4"
-                          onClick={() => setSelectedRating(star)}
-                        >
-                          <i className={`fa-solid fa-star ${star <= selectedRating ? 'text-warning' : 'text-secondary opacity-25'}`} />
-                        </button>
+                {/* SUMMARY & RATING DISTRIBUTION */}
+                <div className="row g-3 mb-4 p-3 rounded-4 bg-light border">
+                  <div className="col-md-4 d-flex flex-column justify-content-center align-items-center text-center border-end-md">
+                    <div className="display-5 fw-bold text-dark">{Number(avgRating || 0).toFixed(1)}</div>
+                    <div className="text-warning mb-1">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <i key={s} className={`fa-${s <= Math.round(avgRating) ? 'solid' : 'regular'} fa-star`} />
                       ))}
-                      <span className="small text-muted ms-2">{selectedRating} / 5</span>
                     </div>
-                    <textarea
-                      className="form-control mb-2"
-                      rows={3}
-                      placeholder="Share your experience with future travelers..."
-                      value={comment}
-                      onChange={(e) => setComment(e.target.value)}
-                    />
-                    <button type="submit" className="btn btn-primary btn-sm rounded-pill px-4" disabled={submittingReview}>
-                      {submittingReview ? 'Submitting...' : 'Submit Verified Review'}
-                    </button>
-                  </form>
+                    <div className="small text-muted">{totalReviews} review{totalReviews === 1 ? '' : 's'}</div>
+                    {recommendedPct != null && (
+                      <div className="badge bg-success-subtle text-success rounded-pill mt-2 px-3 py-1">
+                        {recommendedPct}% Recommend Visiting ({reviewSummary?.recommendedCount ?? 0}/{totalReviews})
+                      </div>
+                    )}
+                  </div>
+                  <div className="col-md-8">
+                    <div className="d-flex flex-column gap-2">
+                      {[5, 4, 3, 2, 1].map((star) => {
+                        const count = reviewSummary?.distribution?.[String(star)] ?? reviews.filter((r) => r.rating === star).length;
+                        const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
+                        return (
+                          <div key={star} className="d-flex align-items-center gap-2 small">
+                            <span className="fw-semibold text-nowrap" style={{ width: 42 }}>{star} ★</span>
+                            <div className="progress flex-grow-1" style={{ height: 8 }}>
+                              <div className="progress-bar bg-warning" style={{ width: `${pct}%` }} />
+                            </div>
+                            <span className="text-muted text-end" style={{ width: 32 }}>{count}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* WRITE OR EDIT REVIEW FORM (Traveler Role) */}
+                {isUserAuthenticated ? (
+                  (!myReview || editingReviewId) && (
+                    <form onSubmit={handleReviewSubmit} className="bg-light rounded-4 p-3 p-sm-4 mb-4 border">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 className="fw-bold mb-0">
+                          {editingReviewId
+                            ? 'Edit Your Review'
+                            : eligibleBooking
+                            ? `Write a Verified Review (Booking ${eligibleBooking.bookingReference})`
+                            : 'Rate & Review This Destination'}
+                        </h6>
+                        {editingReviewId && (
+                          <button type="button" className="btn btn-link btn-sm p-0" onClick={resetReviewForm}>
+                            Cancel Edit
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold d-block mb-1">Your Star Rating *</label>
+                        <div className="d-flex align-items-center flex-wrap gap-2">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              className="btn btn-link p-0 text-decoration-none fs-4"
+                              aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                              onClick={() => setSelectedRating(star)}
+                            >
+                              <i className={`fa-solid fa-star ${star <= selectedRating ? 'text-warning' : 'text-secondary opacity-25'}`} />
+                            </button>
+                          ))}
+                          <span className="small fw-semibold text-dark ms-1">{STAR_LABELS[selectedRating]}</span>
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold d-block mb-1">
+                          Would you recommend visiting {destination.name}? *
+                        </label>
+                        <div className="d-flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className={`btn btn-sm rounded-pill px-3 ${recommended ? 'btn-success' : 'btn-outline-success'}`}
+                            onClick={() => setRecommended(true)}
+                          >
+                            <i className="fa-solid fa-thumbs-up me-1" /> Recommended for travel
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn btn-sm rounded-pill px-3 ${!recommended ? 'btn-danger' : 'btn-outline-danger'}`}
+                            onClick={() => setRecommended(false)}
+                          >
+                            <i className="fa-solid fa-thumbs-down me-1" /> Not recommended
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold">Recommendation Explanation (Optional)</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Why should (or shouldn't) travelers visit this place?"
+                          value={recommendationReason}
+                          onChange={(e) => setRecommendationReason(e.target.value)}
+                          maxLength={600}
+                        />
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold">Overall Experience Comment *</label>
+                        <textarea
+                          className="form-control"
+                          rows={3}
+                          placeholder="Share your thoughts on natural beauty, cleanliness, accessibility, accommodation, food, safety, activities, and expenses..."
+                          value={comment}
+                          onChange={(e) => setComment(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="mb-3">
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary btn-sm rounded-pill"
+                          onClick={() => setShowAspects((v) => !v)}
+                        >
+                          <i className={`fa-solid ${showAspects ? 'fa-chevron-up' : 'fa-sliders'} me-1`} />
+                          {showAspects ? 'Hide Detailed Category Notes' : 'Add Detailed Category Notes (Beauty, Safety, Food, Expenses...)'}
+                        </button>
+                        {showAspects && (
+                          <div className="row g-2 mt-2">
+                            <div className="col-sm-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Natural beauty"
+                                value={aspects.naturalBeauty}
+                                onChange={(e) => setAspects((p) => ({ ...p, naturalBeauty: e.target.value }))}
+                              />
+                            </div>
+                            <div className="col-sm-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Cleanliness"
+                                value={aspects.cleanliness}
+                                onChange={(e) => setAspects((p) => ({ ...p, cleanliness: e.target.value }))}
+                              />
+                            </div>
+                            <div className="col-sm-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Accessibility & transport"
+                                value={aspects.accessibility}
+                                onChange={(e) => setAspects((p) => ({ ...p, accessibility: e.target.value }))}
+                              />
+                            </div>
+                            <div className="col-sm-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Accommodation & food"
+                                value={aspects.accommodationFood}
+                                onChange={(e) => setAspects((p) => ({ ...p, accommodationFood: e.target.value }))}
+                              />
+                            </div>
+                            <div className="col-sm-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Safety"
+                                value={aspects.safety}
+                                onChange={(e) => setAspects((p) => ({ ...p, safety: e.target.value }))}
+                              />
+                            </div>
+                            <div className="col-sm-6">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Activities & travel expenses"
+                                value={aspects.activitiesExpenses}
+                                onChange={(e) => setAspects((p) => ({ ...p, activitiesExpenses: e.target.value }))}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button type="submit" className="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" disabled={submittingReview}>
+                        {submittingReview ? 'Saving Review...' : editingReviewId ? 'Save Updated Review' : 'Submit Review'}
+                      </button>
+                    </form>
+                  )
+                ) : (
+                  <div className="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+                    <span className="small text-muted">
+                      Have you visited or researched {destination.name}? Sign in as a Traveler to rate and recommend it.
+                    </span>
+                    <Link to="/login" className="btn btn-outline-primary btn-sm rounded-pill px-3">
+                      Sign In to Review
+                    </Link>
+                  </div>
                 )}
 
                 {reviews.length === 0 ? (
                   <p className="text-muted mb-0">
-                    No reviews yet. Reviews can be submitted after completing a booked trip here.
+                    No reviews yet. Be the first traveler to share your rating and recommendation!
                   </p>
                 ) : (
                   <div className="row g-3">
-                    {reviews.map((rev) => (
-                      <div key={rev.reviewId} className="col-md-6">
-                        <div className="p-3 rounded-4 border bg-light bg-opacity-50 h-100">
-                          <div className="d-flex justify-content-between align-items-center mb-1">
-                            <span className="fw-bold">{rev.userName}</span>
-                            <span className="badge bg-warning-subtle text-dark rounded-pill">
-                              <i className="fa-solid fa-star text-warning me-1" />
-                              {rev.rating}/5
-                            </span>
+                    {reviews.map((rev) => {
+                      const isMine = isUserAuthenticated && Number(rev.userId) === Number(user?.userId);
+                      const parsedAspects = parseAspects(rev.aspectNotes);
+                      return (
+                        <div key={rev.reviewId} className="col-md-6">
+                          <div className={`p-3 rounded-4 border h-100 d-flex flex-column ${isMine ? 'bg-primary-subtle bg-opacity-10 border-primary' : 'bg-light bg-opacity-50'}`}>
+                            <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                              <div>
+                                <span className="fw-bold me-2">{rev.userName}</span>
+                                {rev.verifiedVisit ? (
+                                  <span className="badge bg-success-subtle text-success rounded-pill me-1">
+                                    <i className="fa-solid fa-circle-check me-1" />Verified Traveler
+                                  </span>
+                                ) : (
+                                  <span className="badge bg-light text-secondary border rounded-pill me-1">
+                                    Traveler Review
+                                  </span>
+                                )}
+                                <div className="small text-muted">
+                                  {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : ''}
+                                </div>
+                              </div>
+                              <span className="badge bg-warning-subtle text-dark rounded-pill px-2 py-1">
+                                <i className="fa-solid fa-star text-warning me-1" />
+                                {rev.rating}/5
+                              </span>
+                            </div>
+
+                            <div className="mb-2">
+                              <span className={`badge rounded-pill ${rev.recommended !== false ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
+                                <i className={`fa-solid ${rev.recommended !== false ? 'fa-thumbs-up' : 'fa-thumbs-down'} me-1`} />
+                                {rev.recommended !== false ? 'Recommended for travel' : 'Not recommended'}
+                              </span>
+                              {rev.packageName && (
+                                <span className="badge bg-light text-primary border rounded-pill ms-1">
+                                  {rev.packageName}
+                                </span>
+                              )}
+                            </div>
+
+                            {rev.recommendationReason && (
+                              <div className="small fw-semibold text-dark mb-1 text-break">
+                                &ldquo;{rev.recommendationReason}&rdquo;
+                              </div>
+                            )}
+
+                            <p className="text-muted small mb-2 text-break">{rev.comment || 'Shared a rating.'}</p>
+
+                            {parsedAspects && (
+                              <div className="small bg-white border rounded-3 p-2 mb-2 d-flex flex-wrap gap-2">
+                                {parsedAspects.naturalBeauty && <span><strong>Beauty:</strong> {parsedAspects.naturalBeauty}</span>}
+                                {parsedAspects.cleanliness && <span><strong>Cleanliness:</strong> {parsedAspects.cleanliness}</span>}
+                                {parsedAspects.accessibility && <span><strong>Access:</strong> {parsedAspects.accessibility}</span>}
+                                {parsedAspects.accommodationFood && <span><strong>Stay/Food:</strong> {parsedAspects.accommodationFood}</span>}
+                                {parsedAspects.safety && <span><strong>Safety:</strong> {parsedAspects.safety}</span>}
+                                {parsedAspects.activitiesExpenses && <span><strong>Activities/Cost:</strong> {parsedAspects.activitiesExpenses}</span>}
+                              </div>
+                            )}
+
+                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-auto pt-2 border-top">
+                              <button
+                                type="button"
+                                className="btn btn-light btn-sm rounded-pill border"
+                                onClick={() => handleToggleHelpful(rev.reviewId)}
+                              >
+                                <i className="fa-regular fa-thumbs-up me-1" />
+                                Helpful ({rev.helpfulCount || 0})
+                              </button>
+
+                              <div className="d-flex gap-2">
+                                {isMine ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-primary btn-sm rounded-pill"
+                                      onClick={() => startEditReview(rev)}
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-danger btn-sm rounded-pill"
+                                      onClick={() => handleDeleteOwnReview(rev.reviewId)}
+                                    >
+                                      Delete
+                                    </button>
+                                  </>
+                                ) : isUserAuthenticated ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link btn-sm text-muted text-decoration-none p-0"
+                                    onClick={() => {
+                                      setReportTarget(rev);
+                                      setReportReason('Inappropriate or misleading content');
+                                    }}
+                                  >
+                                    <i className="fa-regular fa-flag me-1" />Report
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
                           </div>
-                          {rev.packageName && (
-                            <small className="text-primary d-block mb-1">{rev.packageName}</small>
-                          )}
-                          <p className="text-muted small mb-0">{rev.comment || 'Great experience!'}</p>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -491,6 +965,8 @@ export default function DestinationDetailsPage() {
                         <img
                           src={getImageUrl(item.imageUrl)}
                           alt={item.name}
+                          loading="lazy"
+                          decoding="async"
                           className="travel-card-img"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
@@ -516,6 +992,44 @@ export default function DestinationDetailsPage() {
           </>
         )}
       </div>
+
+      {/* REPORT REVIEW MODAL */}
+      {reportTarget && (
+        <div
+          className="modal fade show d-block"
+          tabIndex="-1"
+          role="dialog"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
+          onClick={() => !reporting && setReportTarget(null)}
+        >
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
+            <form onSubmit={handleConfirmReport} className="modal-content rounded-4 border-0 shadow-lg">
+              <div className="modal-header border-0">
+                <h5 className="modal-title fw-bold">Report Review</h5>
+                <button type="button" className="btn-close" disabled={reporting} onClick={() => setReportTarget(null)} />
+              </div>
+              <div className="modal-body pt-0">
+                <label className="form-label small fw-semibold">Reason for reporting</label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="modal-footer border-0">
+                <button type="button" className="btn btn-light rounded-pill px-3" disabled={reporting} onClick={() => setReportTarget(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-danger rounded-pill px-4" disabled={reporting}>
+                  {reporting ? 'Reporting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </TravelerAdaptiveShell>
   );
 }

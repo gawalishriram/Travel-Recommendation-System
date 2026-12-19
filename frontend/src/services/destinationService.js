@@ -1,7 +1,8 @@
 import { apiRequest } from './api';
+import { optimizeImageFiles } from '../utils/imageUtils';
 
 export const destinationService = {
-  getAll: () => apiRequest('/destinations'),
+  getAll: () => apiRequest('/destinations', { cacheTtlMs: 30000 }),
 
   getPaginated: (params = {}) => {
     const query = new URLSearchParams();
@@ -10,13 +11,13 @@ export const destinationService = {
         query.set(k, String(v));
       }
     });
-    return apiRequest(`/destinations/page?${query.toString()}`);
+    return apiRequest(`/destinations/page?${query.toString()}`, { cacheTtlMs: 15000 });
   },
 
-  getFilters: () => apiRequest('/destinations/filters'),
+  getFilters: () => apiRequest('/destinations/filters', { cacheTtlMs: 60000 }),
 
   getSuggestions: (q) =>
-    apiRequest(`/destinations/suggestions?q=${encodeURIComponent(q || '')}`),
+    apiRequest(`/destinations/suggestions?q=${encodeURIComponent(q || '')}`, { cacheTtlMs: 20000 }),
 
   getNearby: ({ lat, lng, city, radiusKm } = {}) => {
     const query = new URLSearchParams();
@@ -38,7 +39,7 @@ export const destinationService = {
       token,
     }),
 
-  getSimilar: (id) => apiRequest(`/destinations/${id}/similar`),
+  getSimilar: (id) => apiRequest(`/destinations/${id}/similar`, { cacheTtlMs: 30000 }),
 
   getById: (id, token) => apiRequest(`/destinations/${id}`, { token }),
 
@@ -62,9 +63,10 @@ export const destinationService = {
       token,
     }),
 
-  uploadImages: (files, token) => {
+  uploadImages: async (files, token) => {
+    const optimized = await optimizeImageFiles(files);
     const formData = new FormData();
-    files.forEach((f) => formData.append('files', f));
+    optimized.forEach((f) => formData.append('files', f));
     return apiRequest('/destinations/upload-images', {
       method: 'POST',
       token,

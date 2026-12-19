@@ -17,6 +17,16 @@ function attachProxyErrorHandler(proxy) {
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-leaflet': ['leaflet'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

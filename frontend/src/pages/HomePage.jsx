@@ -30,6 +30,8 @@ function DestinationCard({ item, isFav, onToggleWishlist, showWishlistBtn = fals
         <img
           src={getImageUrl(item.imageUrl)}
           alt={item.name}
+          loading="lazy"
+          decoding="async"
           className="travel-card-img"
           onError={(e) => {
             e.currentTarget.onerror = null;
@@ -70,7 +72,11 @@ function DestinationCard({ item, isFav, onToggleWishlist, showWishlistBtn = fals
           </div>
         )}
         <p className="text-muted small flex-grow-1 mb-3">
-          {item.description?.length > 105 ? `${item.description.slice(0, 105)}...` : item.description}
+          {item.shortDescription
+            ? item.shortDescription
+            : item.description?.length > 105
+            ? `${item.description.slice(0, 105)}...`
+            : item.description}
         </p>
 
         {item.matchExplanation && (
@@ -526,6 +532,8 @@ export default function HomePage({ publicHome = false }) {
                     <img
                       src={getImageUrl(pkg.primaryImageUrl)}
                       alt={pkg.name}
+                      loading="lazy"
+                      decoding="async"
                       className="travel-card-img"
                       onError={(e) => {
                         e.currentTarget.onerror = null;

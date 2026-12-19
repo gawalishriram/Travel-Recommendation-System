@@ -57,6 +57,7 @@ public class SchemaAndDataMigrationRunner implements CommandLineRunner {
         ensureGoogleAuthAndBookingSchemaCompatibility();
         backfillUsers();
         backfillDestinations();
+        backfillReviews();
         backfillBookings();
         dropLegacyReviewCompositeUniqueIndexIfPresent();
     }
@@ -178,6 +179,19 @@ public class SchemaAndDataMigrationRunner implements CommandLineRunner {
                 img.setDisplayOrder(0);
                 destinationImageRepository.save(img);
             }
+        }
+    }
+
+    private void backfillReviews() {
+        try {
+            jdbcTemplate.execute("UPDATE reviews SET recommended = 1 WHERE recommended IS NULL");
+            jdbcTemplate.execute("UPDATE reviews SET verified_visit = 1 WHERE verified_visit IS NULL AND booking_id IS NOT NULL");
+            jdbcTemplate.execute("UPDATE reviews SET verified_visit = 0 WHERE verified_visit IS NULL");
+            jdbcTemplate.execute("UPDATE reviews SET helpful_count = 0 WHERE helpful_count IS NULL");
+            jdbcTemplate.execute("UPDATE reviews SET reported = 0 WHERE reported IS NULL");
+            jdbcTemplate.execute("UPDATE reviews SET report_count = 0 WHERE report_count IS NULL");
+        } catch (Exception e) {
+            log.debug("Skipping reviews backfill: {}", e.getMessage());
         }
     }
 

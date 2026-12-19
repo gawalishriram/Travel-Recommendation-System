@@ -1,4 +1,5 @@
 import { apiRequest } from './api';
+import { optimizeImageFiles } from '../utils/imageUtils';
 
 export const packageService = {
   getAll: (params = {}) => {
@@ -9,7 +10,7 @@ export const packageService = {
       }
     });
     const qs = query.toString();
-    return apiRequest(qs ? `/packages?${qs}` : '/packages');
+    return apiRequest(qs ? `/packages?${qs}` : '/packages', { cacheTtlMs: 20000 });
   },
 
   getPaginated: (params = {}) => {
@@ -19,11 +20,11 @@ export const packageService = {
         query.set(k, String(v));
       }
     });
-    return apiRequest(`/packages/page?${query.toString()}`);
+    return apiRequest(`/packages/page?${query.toString()}`, { cacheTtlMs: 15000 });
   },
 
   getByDestination: (destinationId) =>
-    apiRequest(`/packages/destination/${destinationId}`),
+    apiRequest(`/packages/destination/${destinationId}`, { cacheTtlMs: 20000 }),
 
   getById: (id, token) => apiRequest(`/packages/${id}`, { token }),
 
@@ -47,9 +48,10 @@ export const packageService = {
       token,
     }),
 
-  uploadImages: (files, token) => {
+  uploadImages: async (files, token) => {
+    const optimized = await optimizeImageFiles(files);
     const formData = new FormData();
-    files.forEach((f) => formData.append('files', f));
+    optimized.forEach((f) => formData.append('files', f));
     return apiRequest('/packages/upload-images', {
       method: 'POST',
       token,

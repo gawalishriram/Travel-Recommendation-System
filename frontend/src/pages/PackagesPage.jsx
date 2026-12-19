@@ -305,6 +305,8 @@ export default function PackagesPage() {
                       <img
                         src={getImageUrl(pkg.primaryImageUrl)}
                         alt={pkg.name}
+                        loading="lazy"
+                        decoding="async"
                         className="travel-card-img"
                         onError={(e) => {
                           e.currentTarget.onerror = null;

@@ -103,11 +103,13 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DestinationDTO getDestinationById(Integer id) {
         return getDestinationByIdForViewer(id, null, false);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DestinationDTO getDestinationByIdForViewer(Integer id, Integer viewerUserId, boolean isAdmin) {
         Destination dest = destinationRepository.findById(id).orElse(null);
         if (dest == null) {
@@ -346,11 +348,13 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DestinationPageResponse getDestinationsPaginated(int page, int size) {
         return searchPublicDestinationsPaginated(null, null, null, null, null, null, null, null, null, "popularity", page, size);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DestinationPageResponse searchPublicDestinationsPaginated(
             String keyword,
             String country,
@@ -368,6 +372,7 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public DestinationPageResponse searchPublicDestinationsPaginated(
             String keyword,
             String country,
@@ -469,6 +474,7 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<DestinationDTO> getNearbyDestinations(Double lat, Double lng, String city, Double radiusKm) {
         Double originLat = lat;
         Double originLng = lng;
@@ -675,6 +681,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     private void applyFields(Destination dest, DestinationDTO dto) {
         dest.setName(dto.getName().trim());
+        dest.setShortDescription(trimOrNull(dto.getShortDescription()));
         dest.setDescription(dto.getDescription().trim());
         dest.setBudget(dto.getBudget());
         dest.setSeason(dto.getSeason().trim());
@@ -689,8 +696,9 @@ public class DestinationServiceImpl implements DestinationService {
             dest.setRating(0.0);
         }
 
-        if (dto.getImageUrl() != null && !dto.getImageUrl().isBlank()) {
-            dest.setImageUrl(dto.getImageUrl().trim());
+        String requestedCover = firstNonBlank(dto.getPrimaryImageUrl(), dto.getImageUrl());
+        if (requestedCover != null) {
+            dest.setImageUrl(requestedCover);
         } else if (dto.getImageUrls() != null && !dto.getImageUrls().isEmpty()) {
             dest.setImageUrl(dto.getImageUrls().get(0).trim());
         }
@@ -708,6 +716,10 @@ public class DestinationServiceImpl implements DestinationService {
         dest.setTypicalDurationDays(dto.getTypicalDurationDays());
         dest.setHighlights(trimOrNull(dto.getHighlights()));
         dest.setNearbyAttractions(trimOrNull(dto.getNearbyAttractions()));
+        dest.setActivities(trimOrNull(dto.getActivities()));
+        dest.setAccommodationInfo(trimOrNull(dto.getAccommodationInfo()));
+        dest.setTravelTips(trimOrNull(dto.getTravelTips()));
+        dest.setSafetyInfo(trimOrNull(dto.getSafetyInfo()));
         dest.setBestTimeToVisit(trimOrNull(dto.getBestTimeToVisit()));
     }
 
@@ -719,24 +731,48 @@ public class DestinationServiceImpl implements DestinationService {
                     urls.add(u.trim());
                 }
             }
+        } else if (dto.getImages() != null) {
+            for (DestinationImageDTO imgDto : dto.getImages()) {
+                if (imgDto != null && imgDto.getImageUrl() != null && !imgDto.getImageUrl().isBlank()) {
+                    String trimmed = imgDto.getImageUrl().trim();
+                    if (!urls.contains(trimmed)) {
+                        urls.add(trimmed);
+                    }
+                }
+            }
         }
-        if (dto.getImageUrl() != null && !dto.getImageUrl().isBlank() && !urls.contains(dto.getImageUrl().trim())) {
-            urls.add(0, dto.getImageUrl().trim());
+
+        String requestedCover = firstNonBlank(dto.getPrimaryImageUrl(), dto.getImageUrl());
+        if (requestedCover != null && !urls.contains(requestedCover)) {
+            urls.add(0, requestedCover);
         }
+
         if (urls.isEmpty()) {
+            if (dto.getImageUrls() != null) {
+                destinationImageRepository.deleteByDestination_DestinationId(dest.getDestinationId());
+                dest.setImageUrl(null);
+                destinationRepository.save(dest);
+            }
             return;
         }
+
+        String coverUrl = (requestedCover != null && urls.contains(requestedCover))
+                ? requestedCover
+                : urls.get(0);
+
         destinationImageRepository.deleteByDestination_DestinationId(dest.getDestinationId());
+        destinationImageRepository.flush();
         for (int i = 0; i < urls.size(); i++) {
+            String url = urls.get(i);
             DestinationImage img = new DestinationImage();
             img.setDestination(dest);
-            img.setImageUrl(urls.get(i));
+            img.setImageUrl(url);
             img.setFileName("image-" + (i + 1));
-            img.setIsPrimary(i == 0);
+            img.setIsPrimary(url.equals(coverUrl));
             img.setDisplayOrder(i);
             destinationImageRepository.save(img);
         }
-        dest.setImageUrl(urls.get(0));
+        dest.setImageUrl(coverUrl);
         destinationRepository.save(dest);
     }
 
@@ -786,6 +822,7 @@ public class DestinationServiceImpl implements DestinationService {
         DestinationDTO dto = new DestinationDTO();
         dto.setDestinationId(d.getDestinationId());
         dto.setName(d.getName());
+        dto.setShortDescription(d.getShortDescription());
         dto.setDescription(d.getDescription());
         dto.setBudget(d.getBudget());
         dto.setSeason(d.getSeason());
@@ -801,6 +838,10 @@ public class DestinationServiceImpl implements DestinationService {
         dto.setTypicalDurationDays(d.getTypicalDurationDays());
         dto.setHighlights(d.getHighlights());
         dto.setNearbyAttractions(d.getNearbyAttractions());
+        dto.setActivities(d.getActivities());
+        dto.setAccommodationInfo(d.getAccommodationInfo());
+        dto.setTravelTips(d.getTravelTips());
+        dto.setSafetyInfo(d.getSafetyInfo());
         dto.setBestTimeToVisit(d.getBestTimeToVisit());
         dto.setApprovalStatus(d.getApprovalStatus().name());
         dto.setRejectionReason(d.getRejectionReason());
@@ -827,11 +868,27 @@ public class DestinationServiceImpl implements DestinationService {
                 })
                 .toList();
         dto.setImages(imgDtos);
-        if ((dto.getImageUrl() == null || dto.getImageUrl().isBlank()) && !imgDtos.isEmpty()) {
-            dto.setImageUrl(imgDtos.get(0).getImageUrl());
+        dto.setImageUrls(imgDtos.stream().map(DestinationImageDTO::getImageUrl).toList());
+        String primaryUrl = imgDtos.stream()
+                .filter(i -> Boolean.TRUE.equals(i.getIsPrimary()))
+                .map(DestinationImageDTO::getImageUrl)
+                .findFirst()
+                .orElse(null);
+        if (primaryUrl == null || primaryUrl.isBlank()) {
+            primaryUrl = (dto.getImageUrl() != null && !dto.getImageUrl().isBlank())
+                    ? dto.getImageUrl()
+                    : (!imgDtos.isEmpty() ? imgDtos.get(0).getImageUrl() : null);
         }
+        dto.setImageUrl(primaryUrl);
+        dto.setPrimaryImageUrl(primaryUrl);
         dto.setReviewCount(reviewCount);
         return dto;
+    }
+
+    private String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) return a.trim();
+        if (b != null && !b.isBlank()) return b.trim();
+        return null;
     }
 
     private String blankToNull(String val) {

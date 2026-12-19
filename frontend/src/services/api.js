@@ -62,6 +62,12 @@ export class ApiError extends Error {
   }
 }
 
+const GET_CACHE = new Map();
+
+export function clearApiCache() {
+  GET_CACHE.clear();
+}
+
 export async function apiRequest(path, options = {}) {
   const {
     method = 'GET',
@@ -70,7 +76,25 @@ export async function apiRequest(path, options = {}) {
     isFormData = false,
     headers: customHeaders = {},
     skipAuthRedirect = false,
+    cacheTtlMs = 0,
   } = options;
+
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const cacheKey = upperMethod === 'GET' && cacheTtlMs > 0
+    ? `${token ? token.slice(-12) : 'anon'}:${path}`
+    : null;
+
+  if (cacheKey && GET_CACHE.has(cacheKey)) {
+    const entry = GET_CACHE.get(cacheKey);
+    if (entry.expiresAt > Date.now()) {
+      return entry.data;
+    }
+    GET_CACHE.delete(cacheKey);
+  }
+
+  if (upperMethod !== 'GET') {
+    GET_CACHE.clear();
+  }
 
   const headers = {
     Accept: 'application/json',
@@ -126,6 +150,10 @@ export async function apiRequest(path, options = {}) {
           : `Request failed with status ${response.status}`;
     }
     throw new ApiError(message, response.status, data);
+  }
+
+  if (cacheKey) {
+    GET_CACHE.set(cacheKey, { data, expiresAt: Date.now() + cacheTtlMs });
   }
 
   return data;

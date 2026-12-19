@@ -14,6 +14,14 @@ public class ReviewDTO {
     private Integer bookingId;
     private Integer rating;
     private String comment;
+    private Boolean recommended;
+    private String recommendationReason;
+    private String aspectNotes;
+    private Boolean verifiedVisit;
+    private Integer helpfulCount;
+    private Boolean reported;
+    private Integer reportCount;
+    private String reportReason;
     private Timestamp createdAt;
     private Timestamp updatedAt;
 
@@ -117,6 +125,70 @@ public class ReviewDTO {
 
     public void setComment(String comment) {
         this.comment = comment;
+    }
+
+    public Boolean getRecommended() {
+        return recommended;
+    }
+
+    public void setRecommended(Boolean recommended) {
+        this.recommended = recommended;
+    }
+
+    public String getRecommendationReason() {
+        return recommendationReason;
+    }
+
+    public void setRecommendationReason(String recommendationReason) {
+        this.recommendationReason = recommendationReason;
+    }
+
+    public String getAspectNotes() {
+        return aspectNotes;
+    }
+
+    public void setAspectNotes(String aspectNotes) {
+        this.aspectNotes = aspectNotes;
+    }
+
+    public Boolean getVerifiedVisit() {
+        return verifiedVisit;
+    }
+
+    public void setVerifiedVisit(Boolean verifiedVisit) {
+        this.verifiedVisit = verifiedVisit;
+    }
+
+    public Integer getHelpfulCount() {
+        return helpfulCount;
+    }
+
+    public void setHelpfulCount(Integer helpfulCount) {
+        this.helpfulCount = helpfulCount;
+    }
+
+    public Boolean getReported() {
+        return reported;
+    }
+
+    public void setReported(Boolean reported) {
+        this.reported = reported;
+    }
+
+    public Integer getReportCount() {
+        return reportCount;
+    }
+
+    public void setReportCount(Integer reportCount) {
+        this.reportCount = reportCount;
+    }
+
+    public String getReportReason() {
+        return reportReason;
+    }
+
+    public void setReportReason(String reportReason) {
+        this.reportReason = reportReason;
     }
 
     public Timestamp getCreatedAt() {
