@@ -170,17 +170,17 @@ export default function ProfilePage({ mode = 'USER' }) {
           <div className="spinner-border text-primary" />
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-4 shadow-sm" style={{ maxWidth: 820 }}>
+        <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 820 }}>
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-4 mb-4 border-bottom">
-            <div className="d-flex align-items-center gap-3">
+            <div className="d-flex align-items-center gap-3 min-w-0">
               <Avatar
                 name={form.name || activeAuth?.name || 'User'}
                 imageUrl={form.profileImageUrl || activeAuth?.profileImageUrl || ''}
                 size={76}
               />
-              <div>
-                <h5 className="fw-bold mb-1">{form.name || 'Your Profile'}</h5>
-                <div className="small text-muted mb-1">{form.email}</div>
+              <div className="min-w-0">
+                <h5 className="fw-bold mb-1 text-break">{form.name || 'Your Profile'}</h5>
+                <div className="small text-muted mb-1 text-break">{form.email}</div>
                 <span className={`badge rounded-pill ${form.authProvider === 'GOOGLE' ? 'bg-primary-subtle text-primary' : 'bg-light text-secondary border'}`}>
                   <i className={`fa-brands ${form.authProvider === 'GOOGLE' ? 'fa-google me-1' : ''}`} />
                   {form.authProvider === 'GOOGLE' ? 'Google Account' : 'Email & Password Account'}

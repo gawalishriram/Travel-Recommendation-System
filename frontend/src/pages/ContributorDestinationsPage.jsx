@@ -85,7 +85,7 @@ export default function ContributorDestinationsPage({ approvalsView = false }) {
         </div>
       ) : (
         <>
-          <div className="bg-white rounded-4 border p-4 shadow-sm mb-4">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm mb-4">
             <h5 className="fw-bold mb-3">Destinations</h5>
             {visibleDests.length === 0 ? (
               <p className="text-muted mb-0">No destinations found in this view.</p>
@@ -120,9 +120,9 @@ export default function ContributorDestinationsPage({ approvalsView = false }) {
                             {d.approvalStatus}
                           </span>
                         </td>
-                        <td className="small text-danger">{d.rejectionReason || '—'}</td>
+                        <td className="small text-danger text-break" style={{ minWidth: 150 }}>{d.rejectionReason || '—'}</td>
                         <td>
-                          <div className="d-flex gap-2">
+                          <div className="d-flex flex-wrap gap-1">
                             <Link
                               to={`/contributor/destinations/edit/${d.destinationId}`}
                               className="btn btn-outline-primary btn-sm rounded-pill"
@@ -149,7 +149,7 @@ export default function ContributorDestinationsPage({ approvalsView = false }) {
           </div>
 
           {approvalsView && (
-            <div className="bg-white rounded-4 border p-4 shadow-sm">
+            <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
               <h5 className="fw-bold mb-3">Packages ({filterStatus})</h5>
               {visiblePkgs.length === 0 ? (
                 <p className="text-muted mb-0">No packages found with {filterStatus} status.</p>
@@ -177,7 +177,7 @@ export default function ContributorDestinationsPage({ approvalsView = false }) {
                               {p.approvalStatus}
                             </span>
                           </td>
-                          <td className="small text-danger">{p.rejectionReason || '—'}</td>
+                          <td className="small text-danger text-break" style={{ minWidth: 150 }}>{p.rejectionReason || '—'}</td>
                           <td>
                             <Link
                               to={`/contributor/packages/edit/${p.packageId}`}

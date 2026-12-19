@@ -371,14 +371,14 @@ export default function DestinationsPage() {
                       <Link
                         key={`near-${nd.destinationId}`}
                         to={`/destinations/${nd.destinationId}`}
-                        className="p-2 px-3 rounded-3 border bg-light text-dark d-flex justify-content-between align-items-center"
+                        className="p-2 px-3 rounded-3 border bg-light text-dark d-flex justify-content-between align-items-center gap-2"
                       >
-                        <div>
-                          <div className="fw-bold small">{nd.name}</div>
+                        <div className="min-w-0">
+                          <div className="fw-bold small text-break">{nd.name}</div>
                           <small className="text-muted">{nd.category} · ₹{formatCurrency(nd.budget)}</small>
                         </div>
                         {nd.distanceKm != null && (
-                          <span className="badge bg-primary rounded-pill">
+                          <span className="badge bg-primary rounded-pill flex-shrink-0">
                             {Number(nd.distanceKm).toFixed(1)} km
                           </span>
                         )}
@@ -430,7 +430,7 @@ export default function DestinationsPage() {
               )}
             </div>
 
-            <div className="col-6 col-md-4 col-lg-2">
+            <div className="col-12 col-sm-6 col-md-4 col-lg-2">
               <label className="form-label small fw-semibold">Country</label>
               <select
                 className="form-select"
@@ -447,7 +447,7 @@ export default function DestinationsPage() {
               </select>
             </div>
 
-            <div className="col-6 col-md-4 col-lg-2">
+            <div className="col-12 col-sm-6 col-md-4 col-lg-2">
               <label className="form-label small fw-semibold">State</label>
               <select
                 className="form-select"
@@ -464,7 +464,7 @@ export default function DestinationsPage() {
               </select>
             </div>
 
-            <div className="col-6 col-md-4 col-lg-2">
+            <div className="col-12 col-sm-6 col-md-4 col-lg-2">
               <label className="form-label small fw-semibold">Season</label>
               <select
                 className="form-select"
@@ -481,7 +481,7 @@ export default function DestinationsPage() {
               </select>
             </div>
 
-            <div className="col-6 col-md-4 col-lg-2">
+            <div className="col-12 col-sm-6 col-md-4 col-lg-2">
               <label className="form-label small fw-semibold">Min Rating</label>
               <select
                 className="form-select"
@@ -498,7 +498,7 @@ export default function DestinationsPage() {
               </select>
             </div>
 
-            <div className="col-6 col-md-4 col-lg-3">
+            <div className="col-12 col-sm-6 col-md-4 col-lg-3">
               <label className="form-label small fw-semibold">Max Budget (₹)</label>
               <input
                 type="number"
@@ -512,7 +512,7 @@ export default function DestinationsPage() {
               />
             </div>
 
-            <div className="col-6 col-md-4 col-lg-3">
+            <div className="col-12 col-sm-6 col-md-4 col-lg-3">
               <label className="form-label small fw-semibold">Max Duration (Days)</label>
               <input
                 type="number"
@@ -527,7 +527,7 @@ export default function DestinationsPage() {
               />
             </div>
 
-            <div className="col-6 col-md-6 col-lg-3">
+            <div className="col-12 col-sm-6 col-md-6 col-lg-3">
               <label className="form-label small fw-semibold">Sort By</label>
               <select
                 className="form-select"
@@ -545,7 +545,7 @@ export default function DestinationsPage() {
               </select>
             </div>
 
-            <div className="col-6 col-md-6 col-lg-3 d-flex align-items-end">
+            <div className="col-12 col-sm-6 col-md-6 col-lg-3 d-flex align-items-end">
               <button type="button" className="btn btn-outline-secondary w-100" onClick={resetFilters}>
                 Reset All Filters
               </button>
@@ -622,7 +622,7 @@ export default function DestinationsPage() {
                           </small>
                           <span className="fw-bold">₹{formatCurrency(d.budget)}</span>
                         </div>
-                        <div className="d-flex gap-2">
+                        <div className="d-flex flex-wrap gap-2">
                           <button
                             type="button"
                             className={`btn btn-sm rounded-pill px-3 ${isFav ? 'btn-outline-danger' : 'btn-outline-secondary'}`}

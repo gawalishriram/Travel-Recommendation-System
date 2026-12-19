@@ -111,7 +111,7 @@ export default function FavoritesPage() {
                       }}
                     />
                   </Link>
-                  <div className="p-4 d-flex flex-column flex-grow-1">
+                  <div className="p-3 p-sm-4 d-flex flex-column flex-grow-1">
                     <Link
                       to={`/destinations/${place.destinationId}`}
                       className="fw-bold fs-5 text-dark text-decoration-none mb-2"
@@ -160,7 +160,7 @@ export default function FavoritesPage() {
                       )}
                     </div>
 
-                    <div className="d-flex gap-2 mt-auto pt-2 border-top">
+                    <div className="d-flex flex-wrap gap-2 mt-auto pt-2 border-top">
                       <button
                         type="button"
                         className="btn btn-outline-danger rounded-pill flex-fill btn-sm fw-semibold"

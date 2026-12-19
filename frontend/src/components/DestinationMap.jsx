@@ -124,7 +124,7 @@ export default function DestinationMap({
     <div
       ref={containerRef}
       className="leaflet-map-box"
-      style={{ height }}
+      style={{ '--map-height': `${height}px` }}
       aria-label="Interactive Destination Map"
     />
   );

@@ -228,15 +228,15 @@ export default function PackageDetailsPage() {
             </Link>
           </div>
         ) : step === 'CONFIRMED' && confirmedBooking ? (
-          <div className="bg-white rounded-4 border p-4 p-lg-5 shadow-sm mx-auto" style={{ maxWidth: 720 }}>
+          <div className="bg-white rounded-4 border p-3 p-sm-4 p-lg-5 shadow-sm mx-auto" style={{ maxWidth: 720 }}>
             <div className="text-center mb-4">
               <i className="fa-solid fa-circle-check text-success fa-4x mb-3" />
               <h2 className="fw-bold text-success mb-1">Booking Confirmed!</h2>
-              <p className="text-muted mb-0">
+              <p className="text-muted mb-0 text-break">
                 Reference: <strong>{confirmedBooking.bookingReference}</strong>
               </p>
             </div>
-            <div className="bg-light rounded-4 p-4 border mb-4">
+            <div className="bg-light rounded-4 p-3 p-sm-4 border mb-4">
               <div className="row g-3 small">
                 <div className="col-sm-6">
                   <div className="text-muted">Package</div>
@@ -259,7 +259,7 @@ export default function PackageDetailsPage() {
                 {confirmedBooking.latestPayment?.razorpayPaymentId && (
                   <div className="col-12">
                     <div className="text-muted">Razorpay Payment ID</div>
-                    <div className="fw-semibold">{confirmedBooking.latestPayment.razorpayPaymentId}</div>
+                    <div className="fw-semibold text-break">{confirmedBooking.latestPayment.razorpayPaymentId}</div>
                   </div>
                 )}
               </div>
@@ -371,7 +371,7 @@ export default function PackageDetailsPage() {
                   <div className="d-flex flex-column gap-3">
                     {pkg.itineraries.map((day) => (
                       <div key={day.itineraryId || day.dayNumber} className="p-3 rounded-4 border bg-light">
-                        <div className="d-flex justify-content-between align-items-center mb-1">
+                        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
                           <span className="badge bg-primary rounded-pill">Day {day.dayNumber}</span>
                           {day.stayLocation && (
                             <small className="text-muted">
@@ -424,21 +424,21 @@ export default function PackageDetailsPage() {
                   <div>
                     <h5 className="fw-bold mb-3">Review Your Booking</h5>
                     <div className="p-3 rounded-3 bg-light border small d-flex flex-column gap-2 mb-3">
-                      <div className="d-flex justify-content-between">
+                      <div className="d-flex justify-content-between gap-2">
                         <span className="text-muted">Package</span>
-                        <span className="fw-bold text-end">{pkg.name}</span>
+                        <span className="fw-bold text-end text-break">{pkg.name}</span>
                       </div>
-                      <div className="d-flex justify-content-between">
+                      <div className="d-flex justify-content-between gap-2">
                         <span className="text-muted">Departure Date</span>
-                        <span className="fw-bold">{selectedDeparture?.departureDate}</span>
+                        <span className="fw-bold text-end">{selectedDeparture?.departureDate}</span>
                       </div>
-                      <div className="d-flex justify-content-between">
+                      <div className="d-flex justify-content-between gap-2">
                         <span className="text-muted">Travelers</span>
-                        <span className="fw-bold">{numberOfTravelers}</span>
+                        <span className="fw-bold text-end">{numberOfTravelers}</span>
                       </div>
-                      <div className="d-flex justify-content-between">
+                      <div className="d-flex justify-content-between gap-2">
                         <span className="text-muted">Lead Contact</span>
-                        <span className="fw-semibold text-end">{contactName} · {contactPhone}</span>
+                        <span className="fw-semibold text-end text-break">{contactName} · {contactPhone}</span>
                       </div>
                       <div className="border-top pt-2 mt-1">
                         <div className="text-muted mb-1">Traveler Roster:</div>
@@ -468,7 +468,7 @@ export default function PackageDetailsPage() {
                       </div>
                     )}
 
-                    <div className="d-flex gap-2">
+                    <div className="d-flex flex-wrap gap-2">
                       <button
                         type="button"
                         className="btn btn-outline-secondary rounded-pill px-3"
@@ -567,7 +567,7 @@ export default function PackageDetailsPage() {
                           <div key={idx} className="p-2 rounded-3 bg-light border">
                             <div className="small fw-semibold text-muted mb-1">Traveler {idx + 1}</div>
                             <div className="row g-2">
-                              <div className="col-6">
+                              <div className="col-12 col-sm-6">
                                 <input
                                   type="text"
                                   className="form-control form-control-sm"
@@ -577,7 +577,7 @@ export default function PackageDetailsPage() {
                                   required
                                 />
                               </div>
-                              <div className="col-3">
+                              <div className="col-6 col-sm-3">
                                 <input
                                   type="number"
                                   className="form-control form-control-sm"
@@ -588,7 +588,7 @@ export default function PackageDetailsPage() {
                                   onChange={(e) => updateTraveler(idx, 'age', e.target.value)}
                                 />
                               </div>
-                              <div className="col-3">
+                              <div className="col-6 col-sm-3">
                                 <select
                                   className="form-select form-select-sm"
                                   value={t.gender}

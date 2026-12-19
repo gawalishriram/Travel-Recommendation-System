@@ -124,7 +124,7 @@ export default function RecommendationsPage() {
           </p>
         </div>
 
-        <form onSubmit={fetchMatches} className="bg-white rounded-4 border p-4 shadow-sm mb-4">
+        <form onSubmit={fetchMatches} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm mb-4">
           <div className="row g-3">
             <div className="col-md-4 col-lg-3">
               <label className="form-label small fw-semibold">Starting Location</label>
@@ -307,7 +307,7 @@ export default function RecommendationsPage() {
                         </div>
                       )}
 
-                      <div className="d-flex gap-2 mt-auto pt-2 border-top">
+                      <div className="d-flex flex-wrap gap-2 mt-auto pt-2 border-top">
                         <Link
                           to={`/destinations/${d.destinationId}`}
                           className="btn btn-outline-primary btn-sm rounded-pill flex-fill"

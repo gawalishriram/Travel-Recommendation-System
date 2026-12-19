@@ -88,39 +88,37 @@ export default function DashboardPage() {
   return (
     <UserLayout title="Traveler Dashboard" subtitle="Your trips, recommendations, saved destinations & payments">
       {/* KPI CARDS */}
-      <div className="row g-3 mb-4">
+      <div className="traveler-kpi-grid mb-4">
         {[
           { label: 'Upcoming Trips', value: upcomingBookings.length, icon: 'fa-plane-departure', color: 'primary' },
           { label: 'Past & Cancelled', value: pastBookings.length, icon: 'fa-clock-rotate-left', color: 'secondary' },
           { label: 'Saved Wishlist', value: favorites.length, icon: 'fa-heart', color: 'danger' },
           { label: 'Verified Reviews', value: reviews.length, icon: 'fa-star', color: 'warning' },
         ].map((kpi) => (
-          <div key={kpi.label} className="col-6 col-lg-3">
-            <div className="bg-white rounded-4 border p-3 shadow-sm d-flex flex-column-reverse flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 h-100">
-              <div>
-                <small className="text-muted fw-semibold d-block">{kpi.label}</small>
-                <h3 className="fw-bold mb-0">{kpi.value}</h3>
-              </div>
-              <div className={`bg-${kpi.color}-subtle text-${kpi.color} rounded-3 p-2 p-sm-3`}>
-                <i className={`fa-solid ${kpi.icon} fs-5`} />
-              </div>
+          <div key={kpi.label} className="bg-white rounded-4 border p-3 shadow-sm d-flex align-items-center justify-content-between gap-2 h-100">
+            <div className="min-w-0">
+              <small className="text-muted fw-semibold d-block">{kpi.label}</small>
+              <h3 className="fw-bold mb-0">{kpi.value}</h3>
+            </div>
+            <div className={`bg-${kpi.color}-subtle text-${kpi.color} rounded-3 p-2 p-sm-3 flex-shrink-0`}>
+              <i className={`fa-solid ${kpi.icon} fs-5`} />
             </div>
           </div>
         ))}
       </div>
 
       {/* PROFILE SUMMARY + PREFERENCES */}
-      <div className="bg-white rounded-4 border p-4 shadow-sm mb-4">
+      <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm mb-4">
         <div className="d-flex justify-content-between align-items-center flex-wrap gap-3">
-          <div>
+          <div className="min-w-0">
             <h4 className="fw-bold mb-1">Welcome back, {profile?.name || user?.name}</h4>
-            <p className="text-muted small mb-0">
+            <p className="text-muted small mb-0 text-break">
               {profile?.email || user?.email} · {profile?.address || 'Traveler'}
               {profile?.preferredCategory ? ` · Prefers ${profile.preferredCategory}` : ''}
               {profile?.preferredBudget ? ` · Budget ₹${formatCurrency(profile.preferredBudget)}` : ''}
             </p>
           </div>
-          <div className="d-flex gap-2">
+          <div className="d-flex flex-wrap gap-2">
             <Link to="/profile" className="btn btn-outline-primary btn-sm rounded-pill px-3">
               Update Preferences
             </Link>
@@ -133,7 +131,7 @@ export default function DashboardPage() {
 
       {/* PERSONALIZED RECOMMENDATIONS */}
       <div className="mb-4">
-        <div className="d-flex justify-content-between align-items-center mb-3">
+        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
           <h4 className="fw-bold mb-0">Personalized Recommendations</h4>
           <Link to="/trip-finder" className="btn btn-outline-primary btn-sm rounded-pill px-3">
             Customize Preferences
@@ -148,7 +146,7 @@ export default function DashboardPage() {
         ) : (
           <div className="row g-4">
             {recommendations.slice(0, 3).map((d) => (
-              <div key={d.destinationId} className="col-md-4">
+              <div key={d.destinationId} className="col-md-6 col-lg-4">
                 <div className="travel-card h-100 d-flex flex-column">
                   <img
                     src={getImageUrl(d.imageUrl)}
@@ -169,7 +167,7 @@ export default function DashboardPage() {
                       )}
                     </div>
                     <p className="small text-primary mb-2">{d.matchExplanation}</p>
-                    <div className="d-flex justify-content-between align-items-center mt-auto pt-2 border-top">
+                    <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-auto pt-2 border-top">
                       <span className="fw-bold">₹{formatCurrency(d.budget)}</span>
                       <Link to={`/destinations/${d.destinationId}`} className="btn btn-primary btn-sm rounded-pill">
                         Explore
@@ -186,8 +184,8 @@ export default function DashboardPage() {
       {/* UPCOMING & PREVIOUS BOOKINGS */}
       <div className="row g-4 mb-4">
         <div className="col-lg-6">
-          <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
-            <div className="d-flex justify-content-between align-items-center mb-3">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
               <h5 className="fw-bold mb-0">Upcoming Bookings</h5>
               <Link to="/bookings" className="small fw-semibold">Manage All</Link>
             </div>
@@ -196,12 +194,12 @@ export default function DashboardPage() {
             ) : (
               <div className="d-flex flex-column gap-2">
                 {upcomingBookings.slice(0, 4).map((b) => (
-                  <div key={b.bookingId} className="p-3 rounded-3 border bg-light d-flex justify-content-between align-items-center">
-                    <div>
-                      <div className="fw-bold small">{b.packageName || b.destinationName}</div>
+                  <div key={b.bookingId} className="p-3 rounded-3 border bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div className="min-w-0">
+                      <div className="fw-bold small text-break">{b.packageName || b.destinationName}</div>
                       <small className="text-muted">{b.travelDate} · {b.numberOfTravelers} traveler(s)</small>
                     </div>
-                    <div className="text-end">
+                    <div className="text-sm-end">
                       <div className="fw-bold small">₹{formatCurrency(b.totalAmount)}</div>
                       <span className="badge bg-primary-subtle text-primary">{b.status}</span>
                     </div>
@@ -213,8 +211,8 @@ export default function DashboardPage() {
         </div>
 
         <div className="col-lg-6">
-          <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
-            <div className="d-flex justify-content-between align-items-center mb-3">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
               <h5 className="fw-bold mb-0">Previous Bookings & Cancellations</h5>
               <Link to="/bookings" className="small fw-semibold">View History</Link>
             </div>
@@ -223,10 +221,10 @@ export default function DashboardPage() {
             ) : (
               <div className="d-flex flex-column gap-2">
                 {pastBookings.slice(0, 4).map((b) => (
-                  <div key={b.bookingId} className="p-3 rounded-3 border bg-light d-flex justify-content-between align-items-center">
-                    <div>
-                      <div className="fw-bold small">{b.packageName || b.destinationName}</div>
-                      <small className="text-muted">
+                  <div key={b.bookingId} className="p-3 rounded-3 border bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div className="min-w-0">
+                      <div className="fw-bold small text-break">{b.packageName || b.destinationName}</div>
+                      <small className="text-muted text-break">
                         {b.travelDate} {b.cancellationReason ? `· ${b.cancellationReason}` : ''}
                       </small>
                     </div>
@@ -242,8 +240,8 @@ export default function DashboardPage() {
       {/* SAVED DESTINATIONS, PAYMENTS & REVIEWS */}
       <div className="row g-4">
         <div className="col-lg-4">
-          <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
-            <div className="d-flex justify-content-between align-items-center mb-3">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
               <h5 className="fw-bold mb-0">Saved Wishlist</h5>
               <Link to="/wishlist" className="small fw-semibold">View All</Link>
             </div>
@@ -255,10 +253,10 @@ export default function DashboardPage() {
                   <Link
                     key={f.destinationId}
                     to={`/destinations/${f.destinationId}`}
-                    className="p-2 rounded-3 border text-dark d-flex justify-content-between align-items-center"
+                    className="p-2 rounded-3 border text-dark d-flex justify-content-between align-items-center gap-2"
                   >
-                    <span className="fw-semibold small">{f.name}</span>
-                    <span className="small text-primary">₹{formatCurrency(f.budget)}</span>
+                    <span className="fw-semibold small text-truncate">{f.name}</span>
+                    <span className="small text-primary flex-shrink-0">₹{formatCurrency(f.budget)}</span>
                   </Link>
                 ))}
               </div>
@@ -267,21 +265,21 @@ export default function DashboardPage() {
         </div>
 
         <div className="col-lg-4">
-          <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
             <h5 className="fw-bold mb-3">Payments & Refunds</h5>
             {payments.length === 0 && refunds.length === 0 ? (
               <p className="text-muted small mb-0">No payment or refund transactions yet.</p>
             ) : (
               <div className="d-flex flex-column gap-2">
                 {payments.slice(0, 3).map((p) => (
-                  <div key={p.paymentId} className="p-2 rounded-3 border small d-flex justify-content-between">
-                    <span>{p.bookingReference}</span>
+                  <div key={p.paymentId} className="p-2 rounded-3 border small d-flex justify-content-between flex-wrap gap-1">
+                    <span className="text-break">{p.bookingReference}</span>
                     <span className="fw-bold">₹{formatCurrency(p.amount)} ({p.status})</span>
                   </div>
                 ))}
                 {refunds.slice(0, 2).map((r) => (
-                  <div key={r.refundId} className="p-2 rounded-3 border bg-info-subtle bg-opacity-25 small d-flex justify-content-between">
-                    <span>Refund {r.bookingReference}</span>
+                  <div key={r.refundId} className="p-2 rounded-3 border bg-info-subtle bg-opacity-25 small d-flex justify-content-between flex-wrap gap-1">
+                    <span className="text-break">Refund {r.bookingReference}</span>
                     <span className="fw-bold">{r.status}</span>
                   </div>
                 ))}
@@ -291,7 +289,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="col-lg-4">
-          <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
+          <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
             <h5 className="fw-bold mb-3">My Reviews</h5>
             {reviews.length === 0 ? (
               <p className="text-muted small mb-0">Complete a booked trip to write your first review.</p>

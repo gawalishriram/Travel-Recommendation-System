@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Avatar from './Avatar';
 import NotificationBell from './NotificationBell';
@@ -11,16 +11,49 @@ export default function ContributorLayout({
 }) {
   const { contributor, logoutContributor } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sidebarOpen]);
+
+  const handleToggleSidebar = () => {
+    if (window.innerWidth <= 1024) {
+      setSidebarOpen((v) => !v);
+    } else {
+      setDesktopCollapsed((v) => !v);
+    }
+  };
 
   const handleLogout = () => {
+    setSidebarOpen(false);
     logoutContributor();
     navigate('/login?role=contributor', { replace: true });
   };
 
   return (
     <div>
-      <aside className={`sidebar ${sidebarOpen ? 'active' : ''}`} id="contributorSidebar">
+      <aside
+        className={`sidebar ${sidebarOpen ? 'active' : ''} ${desktopCollapsed ? 'desktop-collapsed' : ''}`}
+        id="contributorSidebar"
+        aria-label="Contributor Navigation"
+      >
         <div className="logo justify-content-between">
           <Link to="/" className="d-flex align-items-center gap-2 text-white text-decoration-none">
             <div className="logo-icon-box" style={{ background: 'linear-gradient(135deg, #0ea5e9, #10b981)' }}>
@@ -30,8 +63,11 @@ export default function ContributorLayout({
           </Link>
           <button
             type="button"
-            className="btn btn-link text-white d-lg-none p-1"
-            onClick={() => setSidebarOpen(false)}
+            className="btn btn-link text-white p-1"
+            onClick={() => {
+              if (window.innerWidth <= 1024) setSidebarOpen(false);
+              else setDesktopCollapsed(true);
+            }}
             aria-label="Close Sidebar"
           >
             <i className="fa-solid fa-xmark fs-5" />
@@ -94,14 +130,15 @@ export default function ContributorLayout({
         onClick={() => setSidebarOpen(false)}
       />
 
-      <div className="main">
+      <div className={`main ${desktopCollapsed ? 'sidebar-collapsed' : ''}`}>
         <header className="topbar">
           <div className="d-flex align-items-center gap-2 gap-sm-3 min-w-0 flex-grow-1">
             <button
               type="button"
-              className="menu-btn flex-shrink-0"
-              onClick={() => setSidebarOpen((v) => !v)}
+              className="menu-btn admin-menu-btn flex-shrink-0"
+              onClick={handleToggleSidebar}
               aria-label="Toggle Navigation"
+              aria-expanded={sidebarOpen}
             >
               <i className="fa-solid fa-bars" />
             </button>

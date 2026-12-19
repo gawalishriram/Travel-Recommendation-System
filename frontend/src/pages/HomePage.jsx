@@ -80,7 +80,7 @@ function DestinationCard({ item, isFav, onToggleWishlist, showWishlistBtn = fals
           </div>
         )}
 
-        <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
           <div>
             <small className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
               Est. budget
@@ -543,7 +543,7 @@ export default function HomePage({ publicHome = false }) {
                       <p className="text-muted small flex-grow-1 mb-3">
                         {pkg.description?.length > 100 ? `${pkg.description.slice(0, 100)}...` : pkg.description}
                       </p>
-                      <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
                         <div>
                           <small className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
                             Per person
@@ -575,7 +575,7 @@ export default function HomePage({ publicHome = false }) {
           ) : (
             <div className="row g-4">
               {reviews.slice(0, 3).map((r) => (
-                <div key={r.reviewId} className="col-md-4">
+                <div key={r.reviewId} className="col-md-6 col-lg-4">
                   <div className="bg-white rounded-4 border p-4 h-100 shadow-sm">
                     <div className="d-flex justify-content-between align-items-center mb-2">
                       <span className="fw-bold">{r.userName}</span>

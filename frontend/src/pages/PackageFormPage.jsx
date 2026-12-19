@@ -290,7 +290,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
           {itineraries.map((it, idx) => (
             <div key={idx} className="p-3 rounded-3 bg-light border mb-2">
               <div className="row g-2">
-                <div className="col-md-2">
+                <div className="col-4 col-md-2">
                   <input
                     type="number"
                     className="form-control form-control-sm"
@@ -301,7 +301,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                     }
                   />
                 </div>
-                <div className="col-md-5">
+                <div className="col-8 col-md-5">
                   <input
                     type="text"
                     className="form-control form-control-sm"
@@ -312,7 +312,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                     }
                   />
                 </div>
-                <div className="col-md-4">
+                <div className="col-10 col-md-4">
                   <input
                     type="text"
                     className="form-control form-control-sm"
@@ -323,7 +323,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                     }
                   />
                 </div>
-                <div className="col-md-1 d-grid">
+                <div className="col-2 col-md-1 d-grid">
                   <button
                     type="button"
                     className="btn btn-outline-danger btn-sm"
@@ -364,7 +364,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
           </div>
           {departures.map((d, idx) => (
             <div key={idx} className="row g-2 mb-2 align-items-center">
-              <div className="col-md-4">
+              <div className="col-12 col-sm-6 col-md-4">
                 <input
                   type="date"
                   className="form-control form-control-sm"
@@ -374,7 +374,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                   }
                 />
               </div>
-              <div className="col-md-3">
+              <div className="col-6 col-md-3">
                 <input
                   type="number"
                   className="form-control form-control-sm"
@@ -386,7 +386,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                   }
                 />
               </div>
-              <div className="col-md-4">
+              <div className="col-6 col-md-4">
                 <input
                   type="number"
                   className="form-control form-control-sm"
@@ -397,7 +397,7 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                   }
                 />
               </div>
-              <div className="col-md-1 d-grid">
+              <div className="col-12 col-md-1 d-grid">
                 <button
                   type="button"
                   className="btn btn-outline-danger btn-sm"

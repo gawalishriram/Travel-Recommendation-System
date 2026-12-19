@@ -239,7 +239,7 @@ export default function DestinationDetailsPage() {
               </div>
 
               <div className="col-lg-4">
-                <div className="bg-white rounded-4 border p-4 shadow-sm h-100 d-flex flex-column justify-content-between">
+                <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100 d-flex flex-column justify-content-between">
                   <div>
                     <small className="text-muted text-uppercase fw-semibold">Estimated Trip Budget</small>
                     <h2 className="fw-bold text-primary mt-1 mb-3">
@@ -247,28 +247,28 @@ export default function DestinationDetailsPage() {
                     </h2>
 
                     <div className="d-flex flex-column gap-2 small mb-4">
-                      <div className="d-flex justify-content-between py-2 border-bottom">
+                      <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
                         <span className="text-muted">Best Time to Visit</span>
-                        <span className="fw-semibold">
+                        <span className="fw-semibold text-end">
                           {destination.bestTimeToVisit || destination.season || 'Year-round'}
                         </span>
                       </div>
-                      <div className="d-flex justify-content-between py-2 border-bottom">
+                      <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
                         <span className="text-muted">Country</span>
-                        <span className="fw-semibold">{destination.country || 'India'}</span>
+                        <span className="fw-semibold text-end">{destination.country || 'India'}</span>
                       </div>
-                      <div className="d-flex justify-content-between py-2 border-bottom">
+                      <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
                         <span className="text-muted">State / Region</span>
-                        <span className="fw-semibold">{destination.state || '—'}</span>
+                        <span className="fw-semibold text-end">{destination.state || '—'}</span>
                       </div>
-                      <div className="d-flex justify-content-between py-2 border-bottom">
+                      <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
                         <span className="text-muted">City</span>
-                        <span className="fw-semibold">{destination.city || '—'}</span>
+                        <span className="fw-semibold text-end">{destination.city || '—'}</span>
                       </div>
                       {destination.typicalDurationDays && (
-                        <div className="d-flex justify-content-between py-2 border-bottom">
+                        <div className="d-flex justify-content-between gap-2 py-2 border-bottom">
                           <span className="text-muted">Suggested Duration</span>
-                          <span className="fw-semibold">{destination.typicalDurationDays} Days</span>
+                          <span className="fw-semibold text-end">{destination.typicalDurationDays} Days</span>
                         </div>
                       )}
                     </div>
@@ -397,7 +397,7 @@ export default function DestinationDetailsPage() {
                           <p className="text-muted small flex-grow-1 mb-3">
                             {pkg.description?.length > 100 ? `${pkg.description.slice(0, 100)}...` : pkg.description}
                           </p>
-                          <div className="d-flex justify-content-between align-items-center pt-2 border-top">
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
                             <div>
                               <small className="text-muted d-block" style={{ fontSize: '0.72rem' }}>
                                 Per person
@@ -500,7 +500,7 @@ export default function DestinationDetailsPage() {
                         <div className="p-3 d-flex flex-column flex-grow-1">
                           <h6 className="fw-bold mb-1">{item.name}</h6>
                           <small className="text-muted mb-2">{item.category} · {item.season}</small>
-                          <div className="d-flex justify-content-between align-items-center mt-auto pt-2 border-top">
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-auto pt-2 border-top">
                             <span className="fw-bold small">₹{formatCurrency(item.budget)}</span>
                             <Link to={`/destinations/${item.destinationId}`} className="btn btn-outline-primary btn-sm rounded-pill">
                               Explore

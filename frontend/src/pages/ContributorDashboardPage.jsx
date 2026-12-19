@@ -59,7 +59,7 @@ export default function ContributorDashboardPage() {
             All new destinations and packages require administrator review before going live.
           </p>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           <Link to="/contributor/destinations/add" className="btn btn-outline-primary rounded-pill btn-sm px-3">
             <i className="fa-solid fa-plus me-1" /> Add Destination
           </Link>
@@ -78,29 +78,27 @@ export default function ContributorDashboardPage() {
         </div>
       )}
 
-      <div className="row g-3 mb-4">
+      <div className="contributor-kpi-grid mb-4">
         {stats.map((s) => (
-          <div key={s.label} className="col-6 col-md-4 col-lg-2">
-            <div className="bg-white rounded-4 border p-3 shadow-sm h-100">
-              <div className={`text-${s.color} mb-2`}>
-                <i className={`fa-solid ${s.icon} fs-5`} />
-              </div>
-              <div className="fs-3 fw-bold">{s.value}</div>
-              <small className="text-muted">{s.label}</small>
+          <div key={s.label} className="bg-white rounded-4 border p-3 shadow-sm h-100">
+            <div className={`text-${s.color} mb-2`}>
+              <i className={`fa-solid ${s.icon} fs-5`} />
             </div>
+            <div className="fs-3 fw-bold">{s.value}</div>
+            <small className="text-muted d-block">{s.label}</small>
           </div>
         ))}
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-4 border p-5 text-center">
+        <div className="bg-white rounded-4 border p-4 p-sm-5 text-center">
           <div className="spinner-border text-primary" />
         </div>
       ) : (
         <div className="row g-4">
           <div className="col-lg-6">
-            <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
-              <div className="d-flex justify-content-between align-items-center mb-3">
+            <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
+              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <h5 className="fw-bold mb-0">Recent Destination Submissions</h5>
                 <Link to="/contributor/destinations" className="small fw-semibold">View All</Link>
               </div>
@@ -110,14 +108,14 @@ export default function ContributorDashboardPage() {
                 <div className="d-flex flex-column gap-2">
                   {data.destinations.slice(0, 5).map((d) => (
                     <div key={d.destinationId} className="p-3 rounded-3 border bg-light">
-                      <div className="d-flex justify-content-between align-items-center">
-                        <span className="fw-bold">{d.name}</span>
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span className="fw-bold text-break">{d.name}</span>
                         <span className={`badge rounded-pill ${STATUS_BADGE[d.approvalStatus] || 'bg-secondary'}`}>
                           {d.approvalStatus}
                         </span>
                       </div>
                       {d.rejectionReason && (
-                        <div className="small text-danger mt-1">
+                        <div className="small text-danger mt-1 text-break">
                           <strong>Admin Feedback:</strong> {d.rejectionReason}
                         </div>
                       )}
@@ -129,8 +127,8 @@ export default function ContributorDashboardPage() {
           </div>
 
           <div className="col-lg-6">
-            <div className="bg-white rounded-4 border p-4 shadow-sm h-100">
-              <div className="d-flex justify-content-between align-items-center mb-3">
+            <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm h-100">
+              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <h5 className="fw-bold mb-0">Recent Package Submissions</h5>
                 <Link to="/contributor/packages" className="small fw-semibold">View All</Link>
               </div>
@@ -142,17 +140,17 @@ export default function ContributorDashboardPage() {
                 <div className="d-flex flex-column gap-2">
                   {data.packages.slice(0, 5).map((p) => (
                     <div key={p.packageId} className="p-3 rounded-3 border bg-light">
-                      <div className="d-flex justify-content-between align-items-center">
-                        <div>
-                          <span className="fw-bold">{p.name}</span>
-                          <small className="text-muted d-block">{p.destinationName}</small>
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div className="min-w-0">
+                          <span className="fw-bold text-break">{p.name}</span>
+                          <small className="text-muted d-block text-break">{p.destinationName}</small>
                         </div>
                         <span className={`badge rounded-pill ${STATUS_BADGE[p.approvalStatus] || 'bg-secondary'}`}>
                           {p.approvalStatus}
                         </span>
                       </div>
                       {p.rejectionReason && (
-                        <div className="small text-danger mt-1">
+                        <div className="small text-danger mt-1 text-break">
                           <strong>Admin Feedback:</strong> {p.rejectionReason}
                         </div>
                       )}

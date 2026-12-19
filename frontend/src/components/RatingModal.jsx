@@ -78,7 +78,7 @@ export default function RatingModal({
       onClick={onClose}
     >
       <div
-        className="modal-dialog modal-dialog-centered"
+        className="modal-dialog modal-dialog-centered modal-dialog-scrollable"
         style={{ maxWidth: '440px' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -155,7 +155,7 @@ export default function RatingModal({
             )}
           </div>
 
-          <div className="modal-footer border-0 pt-0 px-4 pb-4 d-flex justify-content-between">
+          <div className="modal-footer border-0 pt-0 px-3 px-sm-4 pb-4 d-flex flex-wrap justify-content-between gap-2">
             <button
               type="button"
               className="btn btn-light rounded-pill px-4"

@@ -365,7 +365,7 @@ export default function BookingPage() {
       <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-4" />
 
       {activeTab === 'new' && (
-        <div className="bg-white rounded-4 border p-4 shadow-sm mb-4" style={{ maxWidth: 860 }}>
+        <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm mb-4" style={{ maxWidth: 860 }}>
           <h4 className="fw-bold mb-1">Book a Trip or Travel Package</h4>
           <p className="text-muted small mb-4">
             Select destination, choose an approved package & departure date, enter travelers, review summary, and pay securely.
@@ -383,7 +383,7 @@ export default function BookingPage() {
                   <div className="col-12"><strong>Total Amount (Backend-Verified):</strong> <span className="text-primary fw-bold fs-5">₹{formatCurrency(wizTotalPrice)}</span></div>
                 </div>
               </div>
-              <div className="d-flex gap-2">
+              <div className="d-flex flex-wrap gap-2">
                 <button type="button" className="btn btn-outline-secondary rounded-pill px-4" onClick={() => setWizReviewMode(false)} disabled={wizSubmitting}>
                   Edit Details
                 </button>
@@ -523,7 +523,7 @@ export default function BookingPage() {
                 </div>
               </div>
 
-              <div className="p-3 rounded-3 bg-primary-subtle d-flex justify-content-between align-items-center mb-3">
+              <div className="p-3 rounded-3 bg-primary-subtle d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <span className="fw-semibold">Estimated Total ({wizTravelersCount} traveler(s))</span>
                 <span className="fw-bold fs-5">₹{formatCurrency(wizTotalPrice)}</span>
               </div>
@@ -568,7 +568,7 @@ export default function BookingPage() {
               {filteredBookings.map((b) => {
                 const isExpanded = expandedBookingId === b.bookingId;
                 return (
-                  <div key={b.bookingId} className="bg-white rounded-4 border p-4 shadow-sm">
+                  <div key={b.bookingId} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
                     <div className="d-flex justify-content-between align-items-start flex-wrap gap-3">
                       <div>
                         <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
@@ -680,7 +680,7 @@ export default function BookingPage() {
       )}
 
       {activeTab === 'payments' && (
-        <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
           <h5 className="fw-bold mb-3">Payment Transactions</h5>
           {payments.length === 0 ? (
             <p className="text-muted mb-0">No payment transactions recorded yet.</p>
@@ -700,11 +700,11 @@ export default function BookingPage() {
                 <tbody>
                   {payments.map((p) => (
                     <tr key={p.paymentId}>
-                      <td className="fw-semibold">{p.bookingReference}</td>
+                      <td className="fw-semibold text-nowrap">{p.bookingReference}</td>
                       <td>{p.packageName || p.destinationName}</td>
-                      <td className="small text-muted">{p.razorpayOrderId}</td>
-                      <td className="small text-muted">{p.razorpayPaymentId || '—'}</td>
-                      <td className="fw-bold">₹{formatCurrency(p.amount)}</td>
+                      <td className="small text-muted text-break">{p.razorpayOrderId}</td>
+                      <td className="small text-muted text-break">{p.razorpayPaymentId || '—'}</td>
+                      <td className="fw-bold text-nowrap">₹{formatCurrency(p.amount)}</td>
                       <td>
                         <span className={`badge rounded-pill ${p.status === 'CAPTURED' ? 'bg-success' : p.status === 'FAILED' ? 'bg-danger' : 'bg-secondary'}`}>
                           {p.status}
@@ -720,7 +720,7 @@ export default function BookingPage() {
       )}
 
       {activeTab === 'refunds' && (
-        <div className="bg-white rounded-4 border p-4 shadow-sm">
+        <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
           <h5 className="fw-bold mb-3">Refund Requests & History</h5>
           {refunds.length === 0 ? (
             <p className="text-muted mb-0">No refund records found.</p>
@@ -740,16 +740,16 @@ export default function BookingPage() {
                 <tbody>
                   {refunds.map((r) => (
                     <tr key={r.refundId}>
-                      <td className="fw-semibold">{r.bookingReference}</td>
+                      <td className="fw-semibold text-nowrap">{r.bookingReference}</td>
                       <td>{r.packageName}</td>
-                      <td className="fw-bold">₹{formatCurrency(r.amount)}</td>
-                      <td className="small">{r.reason}</td>
+                      <td className="fw-bold text-nowrap">₹{formatCurrency(r.amount)}</td>
+                      <td className="small text-break">{r.reason}</td>
                       <td>
                         <span className={`badge rounded-pill ${r.status === 'PROCESSED' ? 'bg-success' : r.status === 'REJECTED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
                           {r.status}
                         </span>
                       </td>
-                      <td className="small text-muted">{r.adminNotes || '—'}</td>
+                      <td className="small text-muted text-break">{r.adminNotes || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -761,8 +761,8 @@ export default function BookingPage() {
 
       {/* CANCEL BOOKING MODAL */}
       {cancelTarget && (
-        <div className="modal show d-block" style={{ background: 'rgba(15,23,42,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered">
+        <div className="modal show d-block" style={{ background: 'rgba(15,23,42,0.5)' }} onClick={() => !cancelling && setCancelTarget(null)}>
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content rounded-4 border-0">
               <form onSubmit={handleConfirmCancel}>
                 <div className="modal-header">
@@ -798,8 +798,8 @@ export default function BookingPage() {
 
       {/* VERIFIED REVIEW MODAL */}
       {reviewBooking && (
-        <div className="modal show d-block" style={{ background: 'rgba(15,23,42,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered">
+        <div className="modal show d-block" style={{ background: 'rgba(15,23,42,0.5)' }} onClick={() => setReviewBooking(null)}>
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content rounded-4 border-0">
               <form onSubmit={handleSubmitReview}>
                 <div className="modal-header">

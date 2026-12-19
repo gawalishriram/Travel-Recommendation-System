@@ -113,7 +113,7 @@ export default function PackagesPage() {
           </div>
 
           {compareIds.length > 0 && (
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex align-items-center flex-wrap gap-2">
               <button
                 type="button"
                 className="btn btn-primary btn-sm rounded-pill px-3 fw-semibold"
@@ -392,7 +392,7 @@ export default function PackagesPage() {
                           </small>
                           <span className="fw-bold fs-6">₹{formatCurrency(pkg.pricePerPerson)}</span>
                         </div>
-                        <div className="d-flex gap-2">
+                        <div className="d-flex flex-wrap gap-2">
                           <Link
                             to={`/packages/${pkg.packageId}`}
                             className="btn btn-outline-primary btn-sm rounded-pill px-3"
@@ -466,7 +466,7 @@ export default function PackagesPage() {
                   <table className="table table-bordered align-middle mb-0">
                     <thead className="table-light">
                       <tr>
-                        <th style={{ width: 170 }}>Attribute</th>
+                        <th style={{ minWidth: 120 }}>Attribute</th>
                         {comparePackages.map((p) => (
                           <th key={p.packageId}>{p.name}</th>
                         ))}
