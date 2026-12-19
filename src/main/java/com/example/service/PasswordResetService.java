@@ -8,11 +8,16 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.exception.BadRequestException;
+import com.example.exception.EmailDeliveryException;
 import com.example.model.Admin;
 import com.example.model.PasswordResetToken;
 import com.example.model.User;
@@ -23,7 +28,8 @@ import com.example.repository.UserRepository;
 @Service
 public class PasswordResetService {
 
-    private static final int EXPIRY_MINUTES = 15;
+    public static final int EXPIRY_MINUTES = 5;
+    public static final int MAX_OTP_ATTEMPTS = 5;
     private static final int MAX_REQUESTS_PER_WINDOW = 5;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -32,18 +38,32 @@ public class PasswordResetService {
     private final AdminRepository adminRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final TransactionTemplate requiresNewTx;
+
+    @Value("${app.mail.require-for-otp:true}")
+    private boolean requireMailForOtp;
+
+    @Value("${app.otp.resend-cooldown-seconds:60}")
+    private int resendCooldownSeconds;
+
+    public record OtpCheckResult(boolean valid, boolean locked, String message) {
+    }
 
     public PasswordResetService(
             PasswordResetTokenRepository tokenRepository,
             UserRepository userRepository,
             AdminRepository adminRepository,
             PasswordEncoder passwordEncoder,
-            EmailService emailService) {
+            EmailService emailService,
+            PlatformTransactionManager transactionManager) {
         this.tokenRepository = tokenRepository;
         this.userRepository = userRepository;
         this.adminRepository = adminRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
+        TransactionTemplate tt = new TransactionTemplate(transactionManager);
+        tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewTx = tt;
     }
 
     @Transactional
@@ -51,11 +71,24 @@ public class PasswordResetService {
         if (rawEmail == null || rawEmail.isBlank() || !rawEmail.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
             throw new BadRequestException("Please enter a valid email address.");
         }
-        String email = rawEmail.trim().toLowerCase();
+        if (requireMailForOtp && !emailService.isDeliveryConfigured()) {
+            throw new EmailDeliveryException(
+                    "Password reset email service is not configured on the server. Please configure SMTP credentials (MAIL_USERNAME / MAIL_PASSWORD) or an email provider API key.");
+        }
 
-        Instant windowStart = Instant.now().minus(EXPIRY_MINUTES, ChronoUnit.MINUTES);
+        String email = rawEmail.trim().toLowerCase();
+        Instant now = Instant.now();
+
+        Instant windowStart = now.minus(15, ChronoUnit.MINUTES);
         if (tokenRepository.countByEmailAndCreatedAtAfter(email, windowStart) >= MAX_REQUESTS_PER_WINDOW) {
             throw new BadRequestException("Too many password reset requests. Please try again later.");
+        }
+
+        if (resendCooldownSeconds > 0) {
+            PasswordResetToken latest = tokenRepository.findTopByEmailOrderByCreatedAtDesc(email).orElse(null);
+            if (latest != null && latest.getCreatedAt().plusSeconds(resendCooldownSeconds).isAfter(now)) {
+                throw new BadRequestException("Please wait " + resendCooldownSeconds + " seconds before requesting another verification code.");
+            }
         }
 
         String accountType = null;
@@ -63,12 +96,12 @@ public class PasswordResetService {
 
         Admin admin = adminRepository.findByEmail(email).orElse(null);
         if (admin != null) {
-            accountType = "ADMIN";
+            accountType = "ROLE_ADMIN";
             recipientName = "Administrator";
         } else {
             User user = userRepository.findByEmail(email).orElse(null);
-            if (user != null) {
-                accountType = "USER";
+            if (user != null && user.isActive()) {
+                accountType = user.getRole() != null ? user.getRole().name() : "ROLE_USER";
                 recipientName = user.getName();
             }
         }
@@ -85,12 +118,51 @@ public class PasswordResetService {
         entity.setEmail(email);
         entity.setAccountType(accountType);
         entity.setTokenHash(sha256Hex(email + ":" + otp));
-        entity.setExpiresAt(Instant.now().plus(EXPIRY_MINUTES, ChronoUnit.MINUTES));
+        entity.setExpiresAt(now.plus(EXPIRY_MINUTES, ChronoUnit.MINUTES));
         entity.setUsed(false);
-        entity.setCreatedAt(Instant.now());
+        entity.setFailedAttempts(0);
+        entity.setCreatedAt(now);
         tokenRepository.save(entity);
 
-        emailService.sendOtpEmail(email, recipientName, otp);
+        if (requireMailForOtp || emailService.isDeliveryConfigured()) {
+            emailService.sendOtpEmail(email, recipientName, otp);
+        }
+    }
+
+    @Transactional
+    public OtpCheckResult verifyOtpAttempt(String rawEmail, String rawOtp) {
+        if (rawEmail == null || rawEmail.isBlank() || rawOtp == null || !rawOtp.trim().matches("^\\d{6}$")) {
+            return new OtpCheckResult(false, false, "Please enter a valid 6-digit verification code.");
+        }
+        String email = rawEmail.trim().toLowerCase();
+        String otp = rawOtp.trim();
+        Instant now = Instant.now();
+
+        PasswordResetToken active = tokenRepository
+                .findTopByEmailAndUsedFalseAndExpiresAtAfterOrderByCreatedAtDesc(email, now)
+                .orElse(null);
+
+        if (active == null) {
+            return new OtpCheckResult(false, false, "Invalid or expired verification code.");
+        }
+
+        String expectedHash = sha256Hex(email + ":" + otp);
+        if (!active.getTokenHash().equals(expectedHash)) {
+            int nextAttempts = active.getFailedAttempts() + 1;
+            active.setFailedAttempts(nextAttempts);
+            if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+                active.setUsed(true);
+                tokenRepository.save(active);
+                return new OtpCheckResult(
+                        false,
+                        true,
+                        "Too many incorrect verification attempts. Please request a new verification code.");
+            }
+            tokenRepository.save(active);
+            return new OtpCheckResult(false, false, "Invalid or expired verification code.");
+        }
+
+        return new OtpCheckResult(true, false, "Verification code verified.");
     }
 
     @Transactional(readOnly = true)
@@ -101,7 +173,7 @@ public class PasswordResetService {
         String email = rawEmail.trim().toLowerCase();
         String otp = rawOtp.trim();
         return tokenRepository.findByTokenHash(sha256Hex(email + ":" + otp))
-                .filter(t -> !t.isUsed() && t.getExpiresAt().isAfter(Instant.now()))
+                .filter(t -> !t.isUsed() && t.getFailedAttempts() < MAX_OTP_ATTEMPTS && t.getExpiresAt().isAfter(Instant.now()))
                 .isPresent();
     }
 
@@ -120,20 +192,6 @@ public class PasswordResetService {
         if (rawEmail == null || rawEmail.isBlank() || rawOtp == null || rawOtp.isBlank()) {
             throw new BadRequestException("Invalid or expired verification code.");
         }
-        String email = rawEmail.trim().toLowerCase();
-        String otp = rawOtp.trim();
-        resetPasswordByHash(sha256Hex(email + ":" + otp), newPassword, confirmPassword);
-    }
-
-    @Transactional
-    public void resetPassword(String rawToken, String newPassword, String confirmPassword) {
-        if (rawToken == null || rawToken.isBlank()) {
-            throw new BadRequestException("Invalid or expired verification code.");
-        }
-        resetPasswordByHash(sha256Hex(rawToken.trim()), newPassword, confirmPassword);
-    }
-
-    private void resetPasswordByHash(String tokenHash, String newPassword, String confirmPassword) {
         if (newPassword == null || newPassword.length() < 6) {
             throw new BadRequestException("Password must be at least 6 characters long.");
         }
@@ -141,15 +199,67 @@ public class PasswordResetService {
             throw new BadRequestException("Password confirmation does not match.");
         }
 
-        PasswordResetToken token = tokenRepository.findByTokenHash(tokenHash)
+        String email = rawEmail.trim().toLowerCase();
+        String otp = rawOtp.trim();
+        String expectedHash = sha256Hex(email + ":" + otp);
+        Instant now = Instant.now();
+
+        PasswordResetToken matched = tokenRepository.findByTokenHash(expectedHash).orElse(null);
+        if (matched == null || matched.isUsed() || matched.getFailedAttempts() >= MAX_OTP_ATTEMPTS || !matched.getExpiresAt().isAfter(now)) {
+            boolean locked = Boolean.TRUE.equals(requiresNewTx.execute(status -> {
+                PasswordResetToken active = tokenRepository
+                        .findTopByEmailAndUsedFalseAndExpiresAtAfterOrderByCreatedAtDesc(email, Instant.now())
+                        .orElse(null);
+                if (active != null && !active.getTokenHash().equals(expectedHash)) {
+                    int nextAttempts = active.getFailedAttempts() + 1;
+                    active.setFailedAttempts(nextAttempts);
+                    if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+                        active.setUsed(true);
+                        tokenRepository.save(active);
+                        return true;
+                    }
+                    tokenRepository.save(active);
+                }
+                return false;
+            }));
+            if (locked) {
+                throw new BadRequestException("Too many incorrect verification attempts. Please request a new verification code.");
+            }
+            throw new BadRequestException("Invalid or expired verification code.");
+        }
+
+        applyPasswordUpdate(matched, newPassword);
+        tokenRepository.invalidateActiveTokensByEmail(matched.getEmail());
+    }
+
+    @Transactional
+    public void resetPassword(String rawToken, String newPassword, String confirmPassword) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new BadRequestException("Invalid or expired verification code.");
+        }
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new BadRequestException("Password must be at least 6 characters long.");
+        }
+        if (!newPassword.equals(confirmPassword)) {
+            throw new BadRequestException("Password confirmation does not match.");
+        }
+
+        PasswordResetToken token = tokenRepository.findByTokenHash(sha256Hex(rawToken.trim()))
                 .orElseThrow(() -> new BadRequestException("Invalid or expired verification code."));
 
         if (token.isUsed() || !token.getExpiresAt().isAfter(Instant.now())) {
             throw new BadRequestException("Invalid or expired verification code.");
         }
 
+        applyPasswordUpdate(token, newPassword);
+        tokenRepository.invalidateActiveTokensByEmail(token.getEmail());
+    }
+
+    private void applyPasswordUpdate(PasswordResetToken token, String newPassword) {
         String encoded = passwordEncoder.encode(newPassword);
-        if ("ADMIN".equals(token.getAccountType())) {
+        String accountType = token.getAccountType();
+
+        if ("ADMIN".equals(accountType) || "ROLE_ADMIN".equals(accountType)) {
             Admin admin = adminRepository.findByEmail(token.getEmail())
                     .orElseThrow(() -> new BadRequestException("Account not found."));
             admin.setPassword(encoded);
@@ -158,6 +268,14 @@ public class PasswordResetService {
         } else {
             User user = userRepository.findByEmail(token.getEmail())
                     .orElseThrow(() -> new BadRequestException("Account not found."));
+            if (!user.isActive()) {
+                throw new BadRequestException("Account is inactive.");
+            }
+            if (user.getRole() != null
+                    && ("ROLE_CONTRIBUTOR".equals(accountType) || "ROLE_USER".equals(accountType))
+                    && !user.getRole().name().equals(accountType)) {
+                throw new BadRequestException("Account role verification failed.");
+            }
             user.setPassword(encoded);
             user.setTokenVersion(user.getTokenVersion() + 1);
             userRepository.save(user);

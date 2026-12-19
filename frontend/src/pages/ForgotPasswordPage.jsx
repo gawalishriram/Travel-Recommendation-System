@@ -5,6 +5,13 @@ import AlertBanner from '../components/AlertBanner';
 import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import '../styles/auth.css';
 
+function maskEmailAddress(rawEmail) {
+  if (!rawEmail || !rawEmail.includes('@')) return '***';
+  const [local, domain] = rawEmail.split('@', 2);
+  if (local.length <= 2) return `${local.slice(0, 1)}***@${domain}`;
+  return `${local.slice(0, 2)}${'*'.repeat(Math.min(5, Math.max(3, local.length - 2)))}@${domain}`;
+}
+
 export default function ForgotPasswordPage({ defaultPortal = '' }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -157,8 +164,8 @@ export default function ForgotPasswordPage({ defaultPortal = '' }) {
               {isAdminPortal ? 'Admin Password Recovery' : isContributorPortal ? 'Contributor Recovery' : 'Forgot Password'}
             </h3>
             <p className="text-muted small mb-0 text-break">
-              {step === 1 && 'Enter your registered email to receive a 6-digit verification code'}
-              {step === 2 && `Enter the 6-digit code sent to ${email}`}
+              {step === 1 && 'Enter your registered email to receive a 6-digit OTP'}
+              {step === 2 && `Enter the 6-digit OTP sent to ${maskEmailAddress(email)}`}
               {step === 3 && 'Choose a strong new password for your account'}
               {step === 4 && 'Your password has been updated successfully'}
             </p>
@@ -187,11 +194,11 @@ export default function ForgotPasswordPage({ defaultPortal = '' }) {
               <button type="submit" className={`btn btn-auth-submit ${submitClass}`} disabled={loading}>
                 {loading ? (
                   <>
-                    <i className="fa-solid fa-spinner fa-spin me-2" /> Sending Verification Code...
+                    <i className="fa-solid fa-spinner fa-spin me-2" /> Sending OTP...
                   </>
                 ) : (
                   <>
-                    <i className="fa-solid fa-paper-plane me-2" /> Send Verification Code
+                    <i className="fa-solid fa-paper-plane me-2" /> Send OTP
                   </>
                 )}
               </button>
@@ -202,7 +209,7 @@ export default function ForgotPasswordPage({ defaultPortal = '' }) {
             <form onSubmit={handleVerifyOtp} noValidate>
               <div className="mb-3">
                 <label className="form-label auth-input-label" htmlFor="otpInput">
-                  6-Digit Verification Code
+                  6-Digit Verification Code (OTP)
                 </label>
                 <input
                   id="otpInput"
@@ -213,20 +220,21 @@ export default function ForgotPasswordPage({ defaultPortal = '' }) {
                   placeholder="000000"
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  autoComplete="one-time-code"
                   required
                 />
                 <small className="text-muted d-block mt-1">
-                  Code expires in 15 minutes and can only be used once.
+                  This code expires after 5 minutes and can only be used once (up to 5 attempts).
                 </small>
               </div>
 
               <button type="submit" className={`btn btn-auth-submit ${submitClass} mb-3`} disabled={loading}>
                 {loading ? (
                   <>
-                    <i className="fa-solid fa-spinner fa-spin me-2" /> Verifying Code...
+                    <i className="fa-solid fa-spinner fa-spin me-2" /> Verifying OTP...
                   </>
                 ) : (
-                  'Verify Code'
+                  'Verify OTP'
                 )}
               </button>
 
@@ -249,7 +257,7 @@ export default function ForgotPasswordPage({ defaultPortal = '' }) {
                   disabled={resendSeconds > 0 || loading}
                   onClick={() => requestOtp(email)}
                 >
-                  {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend Code'}
+                  {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend OTP'}
                 </button>
               </div>
             </form>

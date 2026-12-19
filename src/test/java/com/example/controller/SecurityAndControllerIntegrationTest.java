@@ -175,11 +175,11 @@ class SecurityAndControllerIntegrationTest {
     }
 
     @Test
-    void forgotPasswordAcceptsRegisteredEmailWithoutServerError() throws Exception {
+    void forgotPasswordReturnsServiceUnavailableWhenMailNotConfigured() throws Exception {
         mockMvc.perform(post("/users/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"test.traveler@gmail.com\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.success").value(false));
     }
 }

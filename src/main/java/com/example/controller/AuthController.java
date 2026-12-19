@@ -183,10 +183,15 @@ public class AuthController {
     public ResponseEntity<?> validateOtp(@RequestBody Map<String, String> body) {
         String email = body != null ? body.get("email") : null;
         String otp = body != null ? body.get("otp") : null;
-        boolean valid = passwordResetService.validateOtp(email, otp);
-        if (!valid) {
+        PasswordResetService.OtpCheckResult result = passwordResetService.verifyOtpAttempt(email, otp);
+        if (!result.valid()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("success", false, "valid", false, "message", "Invalid or expired verification code."));
+                    .body(Map.of(
+                            "success", false,
+                            "valid", false,
+                            "locked", result.locked(),
+                            "message", result.message()
+                    ));
         }
         return ResponseEntity.ok(Map.of("success", true, "valid", true));
     }

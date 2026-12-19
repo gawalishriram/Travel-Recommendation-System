@@ -39,6 +39,9 @@ public class PasswordResetToken {
     @Column(nullable = false)
     private boolean used = false;
 
+    @Column(name = "failed_attempts", nullable = false, columnDefinition = "int not null default 0")
+    private int failedAttempts = 0;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -84,6 +87,14 @@ public class PasswordResetToken {
 
     public void setUsed(boolean used) {
         this.used = used;
+    }
+
+    public int getFailedAttempts() {
+        return failedAttempts;
+    }
+
+    public void setFailedAttempts(int failedAttempts) {
+        this.failedAttempts = failedAttempts;
     }
 
     public Instant getCreatedAt() {

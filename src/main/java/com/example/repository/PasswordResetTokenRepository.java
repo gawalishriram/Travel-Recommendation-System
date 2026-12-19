@@ -14,6 +14,12 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
 
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
 
+    Optional<PasswordResetToken> findTopByEmailAndUsedFalseAndExpiresAtAfterOrderByCreatedAtDesc(
+            String email,
+            Instant now);
+
+    Optional<PasswordResetToken> findTopByEmailOrderByCreatedAtDesc(String email);
+
     @Modifying
     @Query("UPDATE PasswordResetToken t SET t.used = true WHERE t.email = :email AND t.used = false")
     int invalidateActiveTokensByEmail(@Param("email") String email);
