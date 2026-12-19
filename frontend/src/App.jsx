@@ -77,10 +77,16 @@ export default function App() {
 
               {/* Authentication Routes */}
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/contributor/login" element={<LoginPage defaultRole="CONTRIBUTOR" />} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/contributor/register" element={<RegisterPage defaultRole="CONTRIBUTOR" />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/contributor/forgot-password" element={<ForgotPasswordPage defaultPortal="contributor" />} />
+              <Route path="/admin/forgot-password" element={<ForgotPasswordPage defaultPortal="admin" />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/contributor/reset-password" element={<ResetPasswordPage defaultPortal="contributor" />} />
+              <Route path="/admin/reset-password" element={<ResetPasswordPage defaultPortal="admin" />} />
 
               {/* Traveler Protected Routes */}
               <Route path="/dashboard" element={<UserRoute><DashboardPage /></UserRoute>} />

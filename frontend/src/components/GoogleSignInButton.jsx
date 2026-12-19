@@ -86,7 +86,7 @@ export default function GoogleSignInButton({
         size: 'large',
         shape: 'pill',
         text,
-        width: Math.min(360, buttonRef.current.offsetWidth || 320),
+        width: Math.max(220, Math.min(360, buttonRef.current.offsetWidth || 260)),
       });
       setSdkReady(true);
     });
@@ -121,7 +121,7 @@ export default function GoogleSignInButton({
       )}
       <div
         ref={buttonRef}
-        className={`d-flex justify-content-center ${sdkReady ? '' : 'd-none'}`}
+        className={`d-flex justify-content-center mw-100 overflow-hidden ${sdkReady ? '' : 'd-none'}`}
       />
       {!sdkReady && (
         <button

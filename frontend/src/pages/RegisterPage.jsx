@@ -4,6 +4,7 @@ import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import AlertBanner from '../components/AlertBanner';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import '../styles/auth.css';
 
 const DISPOSABLE_EMAIL_DOMAINS = [
@@ -31,12 +32,12 @@ function validateGenuineEmail(email) {
   return { valid: true };
 }
 
-export default function RegisterPage() {
+export default function RegisterPage({ defaultRole = 'USER' }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { loginUserSession, loginContributorSession } = useAuth();
-  const initialRole =
-    (searchParams.get('role') || '').toUpperCase() === 'CONTRIBUTOR' ? 'CONTRIBUTOR' : 'USER';
+  const paramRole = (searchParams.get('role') || defaultRole).toUpperCase();
+  const initialRole = paramRole === 'CONTRIBUTOR' ? 'CONTRIBUTOR' : 'USER';
 
   const [accountRole, setAccountRole] = useState(initialRole);
   const [form, setForm] = useState({
@@ -50,20 +51,23 @@ export default function RegisterPage() {
     organizationName: '',
     bio: '',
   });
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState(null);
 
   useEffect(() => {
-    const param = (searchParams.get('role') || '').toUpperCase();
+    const param = (searchParams.get('role') || defaultRole).toUpperCase();
     if (param === 'CONTRIBUTOR') setAccountRole('CONTRIBUTOR');
     else if (param === 'USER') setAccountRole('USER');
-  }, [searchParams]);
+  }, [searchParams, defaultRole]);
 
   const handleChange = (field) => (e) => {
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
   };
+
+  const isContributor = accountRole === 'CONTRIBUTOR';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -101,6 +105,10 @@ export default function RegisterPage() {
       setAlert({ type: 'danger', text: 'Address is required.' });
       return;
     }
+    if (!acceptedTerms) {
+      setAlert({ type: 'danger', text: 'Please agree to the Terms of Service and Privacy Policy to continue.' });
+      return;
+    }
 
     setLoading(true);
     setAlert(null);
@@ -113,7 +121,7 @@ export default function RegisterPage() {
         gender: form.gender,
         password: form.password,
         address,
-        ...(accountRole === 'CONTRIBUTOR'
+        ...(isContributor
           ? {
               organizationName: form.organizationName.trim() || undefined,
               bio: form.bio.trim() || undefined,
@@ -121,15 +129,14 @@ export default function RegisterPage() {
           : {}),
       };
 
-      const data =
-        accountRole === 'CONTRIBUTOR'
-          ? await authService.registerContributor(body)
-          : await authService.registerTraveler(body);
+      const data = isContributor
+        ? await authService.registerContributor(body)
+        : await authService.registerTraveler(body);
       setAlert({
         type: 'success',
         text: data?.message || 'Registration successful! Redirecting to login...',
       });
-      const nextLogin = accountRole === 'CONTRIBUTOR' ? '/login?role=contributor' : '/login';
+      const nextLogin = isContributor ? '/login?role=contributor' : '/login';
       setTimeout(() => navigate(nextLogin, { replace: true }), 1100);
     } catch (err) {
       setAlert({
@@ -142,86 +149,113 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="register-bg-wrapper">
+    <div className={`register-bg-wrapper ${isContributor ? 'theme-contributor' : ''}`}>
       <div className="register-glass-box">
-        <div className="register-logo-circle">
-          <i className={`fa-solid ${accountRole === 'CONTRIBUTOR' ? 'fa-compass-drafting' : 'fa-user-plus'}`} />
+        <div className={`register-logo-circle ${isContributor ? 'contributor' : ''}`}>
+          <i className={`fa-solid ${isContributor ? 'fa-compass-drafting' : 'fa-user-plus'}`} />
         </div>
         <h2 className="text-center fw-bold mt-3 mb-2">
-          {accountRole === 'CONTRIBUTOR' ? 'Become a Destination Contributor' : 'Create Traveler Account'}
+          {isContributor ? 'Become a Destination Contributor' : 'Create Traveler Account'}
         </h2>
         <p className="text-center text-muted small mb-3">
-          {accountRole === 'CONTRIBUTOR'
+          {isContributor
             ? 'Submit destinations and craft curated packages for approval.'
             : 'Discover destinations, save wishlists, and book verified packages.'}
         </p>
 
-        <div className="role-switcher mb-3">
+        <div className="role-switcher mb-3" role="tablist" aria-label="Select registration role">
           <button
             type="button"
-            className={`role-switch-btn ${accountRole === 'USER' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={!isContributor}
+            className={`role-switch-btn ${!isContributor ? 'active' : ''}`}
             onClick={() => {
               setAccountRole('USER');
               setAlert(null);
             }}
           >
-            <i className="fa-solid fa-user me-1" /> Traveler
+            <i className="fa-solid fa-user" />
+            <span>Traveler</span>
           </button>
           <button
             type="button"
-            className={`role-switch-btn ${accountRole === 'CONTRIBUTOR' ? 'active' : ''}`}
+            role="tab"
+            aria-selected={isContributor}
+            className={`role-switch-btn ${isContributor ? 'contributor-active' : ''}`}
             onClick={() => {
               setAccountRole('CONTRIBUTOR');
               setAlert(null);
             }}
           >
-            <i className="fa-solid fa-compass-drafting me-1" /> Destination Contributor
+            <i className="fa-solid fa-compass-drafting" />
+            <span>Contributor</span>
           </button>
         </div>
 
         <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="row g-3">
-            <div className="col-md-6">
-              <label className="form-label fw-semibold small">Full Name</label>
+            <div className="col-12 col-md-6">
+              <label className="form-label auth-input-label" htmlFor="regName">
+                Full Name
+              </label>
               <input
+                id="regName"
                 type="text"
-                className="form-control rounded-3"
+                className="form-control auth-input"
                 placeholder="John Doe"
                 value={form.name}
                 onChange={handleChange('name')}
+                autoComplete="name"
                 required
               />
             </div>
 
-            <div className="col-md-6">
-              <label className="form-label fw-semibold small">Email Address</label>
+            <div className="col-12 col-md-6">
+              <label className="form-label auth-input-label" htmlFor="regEmail">
+                Email Address
+              </label>
               <input
+                id="regEmail"
                 type="email"
-                className="form-control rounded-3"
+                className="form-control auth-input"
                 placeholder="you@gmail.com"
                 value={form.email}
                 onChange={handleChange('email')}
+                autoComplete="email"
                 required
               />
             </div>
 
-            <div className="col-md-6">
-              <label className="form-label fw-semibold small">Mobile Number</label>
+            <div className="col-12 col-md-6">
+              <label className="form-label auth-input-label" htmlFor="regMobile">
+                Mobile Number
+              </label>
               <input
+                id="regMobile"
                 type="tel"
-                className="form-control rounded-3"
+                inputMode="numeric"
+                className="form-control auth-input"
                 placeholder="10-digit mobile"
                 value={form.mobile}
                 onChange={handleChange('mobile')}
+                autoComplete="tel"
                 required
               />
             </div>
 
-            <div className="col-md-6">
-              <label className="form-label fw-semibold small">Gender</label>
-              <select className="form-select rounded-3" value={form.gender} onChange={handleChange('gender')} required>
+            <div className="col-12 col-md-6">
+              <label className="form-label auth-input-label" htmlFor="regGender">
+                Gender
+              </label>
+              <select
+                id="regGender"
+                className="form-select auth-input"
+                value={form.gender}
+                onChange={handleChange('gender')}
+                required
+              >
                 <option value="">Select gender</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
@@ -229,77 +263,103 @@ export default function RegisterPage() {
               </select>
             </div>
 
-            <div className="col-md-6">
-              <label className="form-label fw-semibold small">Password</label>
-              <div className="input-group">
+            <div className="col-12 col-md-6">
+              <label className="form-label auth-input-label" htmlFor="regPassword">
+                Password
+              </label>
+              <div className="input-group auth-password-group">
                 <input
+                  id="regPassword"
                   type={showPassword ? 'text' : 'password'}
                   className="form-control"
                   placeholder="Min 6 characters"
                   value={form.password}
                   onChange={handleChange('password')}
+                  autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
                   className="btn btn-outline-secondary"
                   onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} />
                 </button>
               </div>
+              <PasswordStrengthMeter password={form.password} />
             </div>
 
-            <div className="col-md-6">
-              <label className="form-label fw-semibold small">Confirm Password</label>
-              <div className="input-group">
+            <div className="col-12 col-md-6">
+              <label className="form-label auth-input-label" htmlFor="regConfirmPassword">
+                Confirm Password
+              </label>
+              <div className="input-group auth-password-group">
                 <input
+                  id="regConfirmPassword"
                   type={showConfirm ? 'text' : 'password'}
                   className="form-control"
                   placeholder="Re-enter password"
                   value={form.confirmPassword}
                   onChange={handleChange('confirmPassword')}
+                  autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
                   className="btn btn-outline-secondary"
                   onClick={() => setShowConfirm((v) => !v)}
+                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
                 >
                   <i className={`fa-solid ${showConfirm ? 'fa-eye-slash' : 'fa-eye'}`} />
                 </button>
               </div>
+              {form.confirmPassword && form.confirmPassword !== form.password && (
+                <small className="text-danger d-block mt-1">
+                  Passwords do not match.
+                </small>
+              )}
             </div>
 
             <div className="col-12">
-              <label className="form-label fw-semibold small">Address</label>
+              <label className="form-label auth-input-label" htmlFor="regAddress">
+                Address
+              </label>
               <input
+                id="regAddress"
                 type="text"
-                className="form-control rounded-3"
+                className="form-control auth-input"
                 placeholder="City, State"
                 value={form.address}
                 onChange={handleChange('address')}
+                autoComplete="street-address"
                 required
               />
             </div>
 
-            {accountRole === 'CONTRIBUTOR' && (
+            {isContributor && (
               <>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold small">Travel Agency / Brand (Optional)</label>
+                <div className="col-12 col-md-6">
+                  <label className="form-label auth-input-label" htmlFor="regOrg">
+                    Travel Agency / Brand (Optional)
+                  </label>
                   <input
+                    id="regOrg"
                     type="text"
-                    className="form-control rounded-3"
+                    className="form-control auth-input"
                     placeholder="e.g. Himalayan Trails Co."
                     value={form.organizationName}
                     onChange={handleChange('organizationName')}
                   />
                 </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold small">Short Bio (Optional)</label>
+                <div className="col-12 col-md-6">
+                  <label className="form-label auth-input-label" htmlFor="regBio">
+                    Short Bio (Optional)
+                  </label>
                   <input
+                    id="regBio"
                     type="text"
-                    className="form-control rounded-3"
+                    className="form-control auth-input"
                     placeholder="Destination specialist in..."
                     value={form.bio}
                     onChange={handleChange('bio')}
@@ -307,18 +367,51 @@ export default function RegisterPage() {
                 </div>
               </>
             )}
+
+            <div className="col-12">
+              <div className="form-check d-flex align-items-start gap-2">
+                <input
+                  id="acceptTerms"
+                  type="checkbox"
+                  className="form-check-input mt-1 flex-shrink-0"
+                  style={{ width: 18, height: 18, marginLeft: 0 }}
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                />
+                <label className="form-check-label small text-muted" htmlFor="acceptTerms">
+                  I agree to the{' '}
+                  <Link to="/about" className="text-decoration-none fw-semibold">
+                    Terms of Service
+                  </Link>{' '}
+                  and{' '}
+                  <Link to="/contact" className="text-decoration-none fw-semibold">
+                    Privacy Policy
+                  </Link>{' '}
+                  for using TravelAI.
+                </label>
+              </div>
+            </div>
           </div>
 
-          <button type="submit" className="btn btn-auth-submit mt-4 w-100" disabled={loading}>
-            {loading
-              ? 'Creating account...'
-              : accountRole === 'CONTRIBUTOR'
-              ? 'Register as Contributor'
-              : 'Create Traveler Account'}
+          <button
+            type="submit"
+            className={`btn btn-auth-submit mt-4 w-100 ${isContributor ? 'contributor-submit' : ''}`}
+            disabled={loading}
+          >
+            {loading ? (
+              <>
+                <span className="spinner-border spinner-border-sm me-2" />
+                Creating account...
+              </>
+            ) : isContributor ? (
+              'Register as Contributor'
+            ) : (
+              'Create Traveler Account'
+            )}
           </button>
         </form>
 
-        {accountRole === 'USER' && (
+        {!isContributor && (
           <div className="mt-3">
             <div className="d-flex align-items-center gap-2 my-3">
               <hr className="flex-grow-1 m-0" />
@@ -343,14 +436,14 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <div className="text-center mt-4 small">
-          <span className="text-muted">Already have an account? </span>
-          <Link to={accountRole === 'CONTRIBUTOR' ? '/login?role=contributor' : '/login'} className="fw-bold">
+        <div className="text-center mt-4 small d-flex justify-content-center flex-wrap gap-1">
+          <span className="text-muted">Already have an account?</span>
+          <Link to={isContributor ? '/login?role=contributor' : '/login'} className="fw-bold text-decoration-none">
             Sign In
           </Link>
         </div>
         <div className="text-center mt-2">
-          <Link to="/" className="small text-muted">
+          <Link to="/" className="small text-muted text-decoration-none">
             <i className="fa-solid fa-arrow-left me-1" /> Back to Home
           </Link>
         </div>

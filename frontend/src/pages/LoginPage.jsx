@@ -310,11 +310,14 @@ export default function LoginPage({ defaultRole = 'USER' }) {
               </div>
 
               <div className="mb-3">
-                <div className="d-flex justify-content-between align-items-center mb-1">
+                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
                   <label htmlFor="loginPassword" className="form-label auth-input-label mb-0">
                     Password
                   </label>
-                  <Link to="/forgot-password" className="small text-decoration-none fw-semibold">
+                  <Link
+                    to={isContributor ? '/forgot-password?portal=contributor' : '/forgot-password'}
+                    className="small text-decoration-none fw-semibold"
+                  >
                     Forgot Password?
                   </Link>
                 </div>

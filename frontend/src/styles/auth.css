@@ -1,5 +1,6 @@
 .auth-page-wrapper {
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
   background: #0b132b;
   background-image:
@@ -19,13 +20,36 @@
   background: #070b18;
   background-image:
     radial-gradient(at 12% 12%, rgba(79, 70, 229, 0.26) 0px, transparent 55%),
-    radial-gradient(at 88% 88%, rgba(37, 99, 235, 0.18) 0px, transparent 55%);
+    radial-gradient(at 88% 88%, rgba(15, 118, 110, 0.22) 0px, transparent 55%);
+}
+
+.auth-page-wrapper.theme-contributor {
+  background: #082f49;
+  background-image:
+    radial-gradient(at 12% 12%, rgba(2, 132, 199, 0.28) 0px, transparent 55%),
+    radial-gradient(at 88% 88%, rgba(13, 148, 136, 0.22) 0px, transparent 55%);
+}
+
+.auth-card {
+  max-width: 480px;
+  width: 100%;
+  margin: auto;
+  overflow: hidden;
+}
+
+.auth-card .card-body,
+.auth-card-body {
+  min-width: 0;
+}
+
+.auth-otp-input {
+  letter-spacing: 6px;
 }
 
 .auth-super-wrapper {
   width: 100%;
   max-width: 1080px;
-  margin: 0 auto;
+  margin: auto;
   position: relative;
   z-index: 10;
 }
@@ -180,6 +204,26 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 6px;
+  min-width: 0;
+}
+
+.auth-portal-header > div {
+  min-width: 0;
+}
+
+.auth-portal-header h2,
+.register-glass-box h2,
+.auth-card h3,
+.auth-card h4 {
+  overflow-wrap: anywhere;
+}
+
+.auth-form-pane .alert,
+.auth-card .alert,
+.register-glass-box .alert,
+.auth-strength-wrap small {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .auth-portal-badge {
@@ -227,7 +271,12 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
 }
 
+.auth-password-group {
+  flex-wrap: nowrap;
+}
+
 .auth-password-group .form-control {
+  min-width: 0;
   min-height: 46px;
   font-size: 0.95rem;
   border-color: #cbd5e1;
@@ -237,6 +286,46 @@
 
 .auth-password-group .btn {
   min-width: 46px;
+  min-height: 46px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: #cbd5e1;
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.auth-icon-group {
+  flex-wrap: nowrap;
+}
+
+.auth-icon-group .input-group-text {
+  min-height: 46px;
+  border-color: #cbd5e1;
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+  flex-shrink: 0;
+}
+
+.auth-icon-group .form-control {
+  min-width: 0;
+  min-height: 46px;
+  border-color: #cbd5e1;
+}
+
+.auth-icon-group > .form-control:last-child {
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.auth-icon-group > .btn:last-child {
+  min-width: 46px;
+  min-height: 46px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-color: #cbd5e1;
   border-top-right-radius: 12px;
   border-bottom-right-radius: 12px;
@@ -282,12 +371,22 @@
 /* Registration page styles preserved */
 .register-bg-wrapper {
   min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  overflow-x: hidden;
   background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(37, 99, 235, 0.85)),
     url('https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=80')
       center/cover no-repeat;
   display: flex;
   align-items: center;
+  justify-content: center;
   padding: 30px 16px;
+}
+
+.register-bg-wrapper.theme-contributor {
+  background: linear-gradient(135deg, rgba(8, 47, 73, 0.92), rgba(13, 148, 136, 0.85)),
+    url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1400&q=80')
+      center/cover no-repeat;
 }
 
 .register-glass-box {
@@ -299,6 +398,7 @@
   border-radius: 24px;
   box-shadow: 0 24px 55px rgba(2, 6, 23, 0.35);
   color: #0f172a;
+  min-width: 0;
 }
 
 .register-logo-circle {
@@ -314,7 +414,24 @@
   font-size: 30px;
 }
 
-/* Tablet Layout */
+.register-logo-circle.contributor {
+  background: #ecfeff;
+  color: #0284c7;
+}
+
+/* Tablet Landscape (1024px) */
+@media (min-width: 960px) and (max-width: 1199.98px) {
+  .auth-page-wrapper {
+    padding: 20px;
+  }
+
+  .auth-hero-pane,
+  .auth-form-pane {
+    padding: 32px 28px;
+  }
+}
+
+/* Tablet Portrait (768px - 959px) */
 @media (max-width: 959.98px) {
   .auth-super-wrapper {
     max-width: 540px;
@@ -333,6 +450,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-bottom: 20px;
     padding-bottom: 14px;
     border-bottom: 1px solid #e2e8f0;
@@ -343,13 +462,11 @@
   }
 }
 
-/* Mobile Layout (360px - 575px) */
+/* Mobile Layout (320px - 575px) */
 @media (max-width: 575.98px) {
   .auth-page-wrapper {
-    padding: 14px;
+    padding: 16px 12px;
     align-items: flex-start;
-    padding-top: 24px;
-    padding-bottom: 24px;
   }
 
   .auth-container {
@@ -357,17 +474,32 @@
   }
 
   .auth-form-pane {
-    padding: 24px 18px;
+    padding: 22px 16px;
+  }
+
+  .auth-card-body {
+    padding: 22px 16px !important;
+  }
+
+  .auth-mobile-full {
+    width: 100%;
+    text-align: center;
+  }
+
+  .auth-otp-input {
+    letter-spacing: 3px;
+    font-size: 1.1rem;
   }
 
   .role-switcher {
-    gap: 3px;
-    padding: 3px;
+    gap: 4px;
+    padding: 4px;
     margin-bottom: 18px;
   }
 
   .role-switch-btn {
-    padding: 9px 6px;
+    min-height: 42px;
+    padding: 8px 6px;
     font-size: 0.78rem;
     gap: 5px;
     white-space: normal;
@@ -383,7 +515,43 @@
     font-size: 1.35rem !important;
   }
 
+  .register-bg-wrapper {
+    padding: 16px 12px;
+    align-items: flex-start;
+  }
+
   .register-glass-box {
-    padding: 24px 18px;
+    padding: 22px 16px;
+    border-radius: 20px;
+  }
+
+  .register-logo-circle {
+    width: 58px;
+    height: 58px;
+    font-size: 24px;
+  }
+}
+
+/* Small Mobile Layout (<= 359px, e.g., 320px) */
+@media (max-width: 359.98px) {
+  .auth-page-wrapper,
+  .register-bg-wrapper {
+    padding: 12px 10px;
+  }
+
+  .auth-form-pane,
+  .register-glass-box,
+  .auth-card-body {
+    padding: 18px 14px !important;
+  }
+
+  .auth-portal-badge {
+    width: 34px;
+    height: 34px;
+    font-size: 0.9rem;
+  }
+
+  .auth-portal-header h2 {
+    font-size: 1.2rem !important;
   }
 }

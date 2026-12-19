@@ -2,27 +2,25 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/authService';
 import AlertBanner from '../components/AlertBanner';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import '../styles/auth.css';
 
-function evaluateStrength(password) {
-  if (!password) return { label: '', color: 'secondary', pct: 0 };
-  let score = 0;
-  if (password.length >= 6) score += 1;
-  if (password.length >= 8) score += 1;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
-  if (/\d/.test(password)) score += 1;
-  if (/[^A-Za-z0-9]/.test(password)) score += 1;
-
-  if (score <= 2) return { label: 'Weak (use 8+ chars with numbers & symbols)', color: 'danger', pct: 33 };
-  if (score <= 3) return { label: 'Fair (add uppercase/symbols to strengthen)', color: 'warning', pct: 66 };
-  return { label: 'Strong password', color: 'success', pct: 100 };
-}
-
-export default function ForgotPasswordPage() {
+export default function ForgotPasswordPage({ defaultPortal = '' }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const isAdminPortal = (searchParams.get('portal') || '').toLowerCase() === 'admin';
-  const backLoginPath = isAdminPortal ? '/admin/login' : '/login';
+  const portalParam = (searchParams.get('portal') || searchParams.get('role') || defaultPortal).toLowerCase();
+  const isAdminPortal = portalParam === 'admin';
+  const isContributorPortal = portalParam === 'contributor';
+  const backLoginPath = isAdminPortal
+    ? '/admin/login'
+    : isContributorPortal
+    ? '/login?role=contributor'
+    : '/login';
+  const submitClass = isAdminPortal
+    ? 'admin-submit'
+    : isContributorPortal
+    ? 'contributor-submit'
+    : '';
 
   const [step, setStep] = useState(1); // 1: email, 2: verify OTP, 3: new password, 4: success
   const [email, setEmail] = useState('');
@@ -130,223 +128,218 @@ export default function ForgotPasswordPage() {
     }
   };
 
-  const strength = evaluateStrength(newPassword);
-
   return (
-    <div className={`auth-page-wrapper ${isAdminPortal ? 'theme-admin' : ''}`}>
-      <div className="card border-0 shadow-lg rounded-4 p-4 p-md-5 text-dark" style={{ maxWidth: 480, width: '100%' }}>
-        <div className="text-center mb-4">
-          <div
-            className="mx-auto mb-3 d-flex align-items-center justify-content-center text-white"
-            style={{
-              width: 68,
-              height: 68,
-              borderRadius: '20px',
-              background: isAdminPortal
-                ? 'linear-gradient(135deg, #0f172a, #0f766e)'
-                : 'linear-gradient(135deg, #0062ff, #00c6ff)',
-              fontSize: 28,
-            }}
-          >
-            <i className={`fa-solid ${step === 4 ? 'fa-circle-check' : step === 2 ? 'fa-envelope-open-text' : 'fa-key'}`} />
+    <div
+      className={`auth-page-wrapper ${
+        isAdminPortal ? 'theme-admin' : isContributorPortal ? 'theme-contributor' : ''
+      }`}
+    >
+      <div className="card border-0 shadow-lg rounded-4 auth-card text-dark">
+        <div className="card-body p-4 p-md-5 auth-card-body">
+          <div className="text-center mb-4">
+            <div
+              className="mx-auto mb-3 d-flex align-items-center justify-content-center text-white"
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: '18px',
+                background: isAdminPortal
+                  ? 'linear-gradient(135deg, #0f172a, #0f766e)'
+                  : isContributorPortal
+                  ? 'linear-gradient(135deg, #0284c7, #0d9488)'
+                  : 'linear-gradient(135deg, #0062ff, #00c6ff)',
+                fontSize: 26,
+              }}
+            >
+              <i className={`fa-solid ${step === 4 ? 'fa-circle-check' : step === 2 ? 'fa-envelope-open-text' : 'fa-key'}`} />
+            </div>
+            <h3 className="fw-bold mb-1">
+              {isAdminPortal ? 'Admin Password Recovery' : isContributorPortal ? 'Contributor Recovery' : 'Forgot Password'}
+            </h3>
+            <p className="text-muted small mb-0 text-break">
+              {step === 1 && 'Enter your registered email to receive a 6-digit verification code'}
+              {step === 2 && `Enter the 6-digit code sent to ${email}`}
+              {step === 3 && 'Choose a strong new password for your account'}
+              {step === 4 && 'Your password has been updated successfully'}
+            </p>
           </div>
-          <h3 className="fw-bold mb-1">Forgot Password</h3>
-          <p className="text-muted small mb-0">
-            {step === 1 && 'Enter your registered email to receive a 6-digit verification code'}
-            {step === 2 && `Enter the 6-digit code sent to ${email}`}
-            {step === 3 && 'Choose a strong new password for your account'}
-            {step === 4 && 'Your password has been updated successfully'}
-          </p>
-        </div>
 
-        <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
+          <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
 
-        {step === 1 && (
-          <form onSubmit={handleRequestOtp} noValidate>
-            <div className="mb-3">
-              <label className="form-label fw-semibold" htmlFor="forgotEmail">
-                Registered Email Address
-              </label>
-              <input
-                id="forgotEmail"
-                type="email"
-                className="form-control form-control-lg rounded-3"
-                placeholder={isAdminPortal ? 'admin@travelai.com' : 'you@example.com'}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                required
-              />
-            </div>
-
-            <button type="submit" className="btn btn-auth-submit" disabled={loading}>
-              {loading ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin me-2" /> Sending Verification Code...
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-paper-plane me-2" /> Send Verification Code
-                </>
-              )}
-            </button>
-          </form>
-        )}
-
-        {step === 2 && (
-          <form onSubmit={handleVerifyOtp} noValidate>
-            <div className="mb-3">
-              <label className="form-label fw-semibold" htmlFor="otpInput">
-                6-Digit Verification Code
-              </label>
-              <input
-                id="otpInput"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                className="form-control form-control-lg rounded-3 text-center fw-bold"
-                style={{ letterSpacing: '6px' }}
-                placeholder="000000"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                required
-              />
-              <small className="text-muted d-block mt-1">
-                Code expires in 15 minutes and can only be used once.
-              </small>
-            </div>
-
-            <button type="submit" className="btn btn-auth-submit mb-3" disabled={loading}>
-              {loading ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin me-2" /> Verifying Code...
-                </>
-              ) : (
-                'Verify Code'
-              )}
-            </button>
-
-            <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                className="btn btn-link btn-sm text-decoration-none p-0"
-                onClick={() => {
-                  setStep(1);
-                  setOtp('');
-                  setAlert(null);
-                }}
-              >
-                <i className="fa-solid fa-arrow-left me-1" /> Change Email
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-outline-primary btn-sm rounded-pill px-3"
-                disabled={resendSeconds > 0 || loading}
-                onClick={() => requestOtp(email)}
-              >
-                {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend Code'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {step === 3 && (
-          <form onSubmit={handleResetPassword} noValidate>
-            <div className="mb-3">
-              <label className="form-label fw-semibold small" htmlFor="newPass">
-                New Password
-              </label>
-              <div className="input-group">
+          {step === 1 && (
+            <form onSubmit={handleRequestOtp} noValidate>
+              <div className="mb-3">
+                <label className="form-label auth-input-label" htmlFor="forgotEmail">
+                  Registered Email Address
+                </label>
                 <input
-                  id="newPass"
-                  type={showNew ? 'text' : 'password'}
-                  className="form-control"
-                  placeholder="At least 6 characters"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  autoComplete="new-password"
+                  id="forgotEmail"
+                  type="email"
+                  className="form-control auth-input"
+                  placeholder={isAdminPortal ? 'admin@travelai.com' : 'you@example.com'}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
                   required
                 />
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setShowNew((v) => !v)}
-                  aria-label={showNew ? 'Hide new password' : 'Show new password'}
-                >
-                  <i className={`fa-solid ${showNew ? 'fa-eye-slash' : 'fa-eye'}`} />
-                </button>
               </div>
-              {newPassword && (
-                <div className="mt-2">
-                  <div className="progress" style={{ height: 5 }}>
-                    <div
-                      className={`progress-bar bg-${strength.color}`}
-                      style={{ width: `${strength.pct}%` }}
-                    />
-                  </div>
-                  <small className={`text-${strength.color} d-block mt-1`}>
-                    {strength.label}
-                  </small>
-                </div>
-              )}
-            </div>
 
-            <div className="mb-3">
-              <label className="form-label fw-semibold small" htmlFor="confirmPass">
-                Confirm New Password
-              </label>
-              <div className="input-group">
+              <button type="submit" className={`btn btn-auth-submit ${submitClass}`} disabled={loading}>
+                {loading ? (
+                  <>
+                    <i className="fa-solid fa-spinner fa-spin me-2" /> Sending Verification Code...
+                  </>
+                ) : (
+                  <>
+                    <i className="fa-solid fa-paper-plane me-2" /> Send Verification Code
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {step === 2 && (
+            <form onSubmit={handleVerifyOtp} noValidate>
+              <div className="mb-3">
+                <label className="form-label auth-input-label" htmlFor="otpInput">
+                  6-Digit Verification Code
+                </label>
                 <input
-                  id="confirmPass"
-                  type={showConfirm ? 'text' : 'password'}
-                  className="form-control"
-                  placeholder="Re-enter new password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  autoComplete="new-password"
+                  id="otpInput"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  className="form-control form-control-lg rounded-3 text-center fw-bold auth-otp-input"
+                  placeholder="000000"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   required
                 />
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  onClick={() => setShowConfirm((v) => !v)}
-                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
-                >
-                  <i className={`fa-solid ${showConfirm ? 'fa-eye-slash' : 'fa-eye'}`} />
-                </button>
-              </div>
-              {confirmPassword && confirmPassword !== newPassword && (
-                <small className="text-danger d-block mt-1">
-                  Passwords do not match.
+                <small className="text-muted d-block mt-1">
+                  Code expires in 15 minutes and can only be used once.
                 </small>
-              )}
-            </div>
+              </div>
 
-            <button type="submit" className="btn btn-auth-submit" disabled={loading}>
-              {loading ? 'Resetting Password...' : 'Reset Password'}
-            </button>
-          </form>
-        )}
+              <button type="submit" className={`btn btn-auth-submit ${submitClass} mb-3`} disabled={loading}>
+                {loading ? (
+                  <>
+                    <i className="fa-solid fa-spinner fa-spin me-2" /> Verifying Code...
+                  </>
+                ) : (
+                  'Verify Code'
+                )}
+              </button>
 
-        {step === 4 && (
-          <div className="text-center py-2">
-            <div className="alert alert-success small mb-3">
-              Your password has been reset successfully. Redirecting to login...
+              <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm text-decoration-none p-0"
+                  onClick={() => {
+                    setStep(1);
+                    setOtp('');
+                    setAlert(null);
+                  }}
+                >
+                  <i className="fa-solid fa-arrow-left me-1" /> Change Email
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm rounded-pill px-3"
+                  disabled={resendSeconds > 0 || loading}
+                  onClick={() => requestOtp(email)}
+                >
+                  {resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend Code'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {step === 3 && (
+            <form onSubmit={handleResetPassword} noValidate>
+              <div className="mb-3">
+                <label className="form-label auth-input-label" htmlFor="newPass">
+                  New Password
+                </label>
+                <div className="input-group auth-password-group">
+                  <input
+                    id="newPass"
+                    type={showNew ? 'text' : 'password'}
+                    className="form-control"
+                    placeholder="At least 6 characters"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    onClick={() => setShowNew((v) => !v)}
+                    aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                  >
+                    <i className={`fa-solid ${showNew ? 'fa-eye-slash' : 'fa-eye'}`} />
+                  </button>
+                </div>
+                <PasswordStrengthMeter password={newPassword} />
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label auth-input-label" htmlFor="confirmPass">
+                  Confirm New Password
+                </label>
+                <div className="input-group auth-password-group">
+                  <input
+                    id="confirmPass"
+                    type={showConfirm ? 'text' : 'password'}
+                    className="form-control"
+                    placeholder="Re-enter new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                  >
+                    <i className={`fa-solid ${showConfirm ? 'fa-eye-slash' : 'fa-eye'}`} />
+                  </button>
+                </div>
+                {confirmPassword && confirmPassword !== newPassword && (
+                  <small className="text-danger d-block mt-1">
+                    Passwords do not match.
+                  </small>
+                )}
+              </div>
+
+              <button type="submit" className={`btn btn-auth-submit ${submitClass}`} disabled={loading}>
+                {loading ? 'Resetting Password...' : 'Reset Password'}
+              </button>
+            </form>
+          )}
+
+          {step === 4 && (
+            <div className="text-center py-2">
+              <div className="alert alert-success small mb-3">
+                Your password has been reset successfully. Redirecting to login...
+              </div>
+              <Link to={backLoginPath} className="btn btn-primary rounded-pill px-4 auth-mobile-full">
+                {isAdminPortal ? 'Proceed to Admin Login' : isContributorPortal ? 'Proceed to Contributor Login' : 'Proceed to Login'}
+              </Link>
             </div>
-            <Link to={backLoginPath} className="btn btn-primary rounded-pill px-4">
-              {isAdminPortal ? 'Proceed to Admin Login' : 'Proceed to Login'}
+          )}
+
+          <div className="text-center mt-4 pt-3 border-top d-flex justify-content-center gap-3 flex-wrap">
+            <Link to={backLoginPath} className="small text-decoration-none fw-semibold">
+              {isAdminPortal ? 'Back to Admin Login' : isContributorPortal ? 'Back to Contributor Login' : 'Back to Login'}
+            </Link>
+            <Link to="/" className="small text-muted text-decoration-none">
+              Home Portal
             </Link>
           </div>
-        )}
-
-        <div className="text-center mt-4 pt-3 border-top d-flex justify-content-center gap-3 flex-wrap">
-          <Link to={backLoginPath} className="small text-decoration-none fw-semibold">
-            {isAdminPortal ? 'Back to Admin Login' : 'Back to Login'}
-          </Link>
-          <Link to="/" className="small text-muted text-decoration-none">
-            Home Portal
-          </Link>
         </div>
       </div>
     </div>

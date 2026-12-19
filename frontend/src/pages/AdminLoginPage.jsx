@@ -1,18 +1,27 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import AlertBanner from '../components/AlertBanner';
+import '../styles/auth.css';
 
 export default function AdminLoginPage() {
   const { isAdminAuthenticated, loginAdminSession } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const redirectTarget = searchParams.get('redirect');
+  const msgParam = searchParams.get('msg');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [alert, setAlert] = useState(null);
+  const [alert, setAlert] = useState(
+    msgParam === 'auth_required'
+      ? { type: 'warning', text: 'Please sign in as an administrator to access that page.' }
+      : null
+  );
 
   if (isAdminAuthenticated) {
     return <Navigate to="/admin/dashboard" replace />;
@@ -46,7 +55,11 @@ export default function AdminLoginPage() {
         },
         trimmedEmail
       );
-      navigate('/admin/dashboard', { replace: true });
+      const safeTarget =
+        redirectTarget && redirectTarget.startsWith('/admin') && redirectTarget !== '/admin/login'
+          ? redirectTarget
+          : '/admin/dashboard';
+      navigate(safeTarget, { replace: true });
     } catch (err) {
       setAlert({
         type: 'danger',
@@ -58,12 +71,9 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div
-      className="min-vh-100 d-flex align-items-center justify-content-center p-3"
-      style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f766e 100%)' }}
-    >
-      <div className="card border-0 shadow-lg rounded-4 overflow-hidden" style={{ maxWidth: 460, width: '100%' }}>
-        <div className="card-body p-4 p-md-5">
+    <div className="auth-page-wrapper theme-admin">
+      <div className="card border-0 shadow-lg rounded-4 auth-card text-dark">
+        <div className="card-body p-4 p-md-5 auth-card-body">
           <div className="text-center mb-4">
             <div
               className="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
@@ -81,10 +91,10 @@ export default function AdminLoginPage() {
 
           <form onSubmit={handleSubmit} noValidate>
             <div className="mb-3">
-              <label className="form-label fw-semibold small" htmlFor="adminEmail">
+              <label className="form-label auth-input-label" htmlFor="adminEmail">
                 Administrator Email
               </label>
-              <div className="input-group">
+              <div className="input-group auth-icon-group">
                 <span className="input-group-text bg-light">
                   <i className="fa-solid fa-envelope text-muted" />
                 </span>
@@ -102,15 +112,15 @@ export default function AdminLoginPage() {
             </div>
 
             <div className="mb-3">
-              <div className="d-flex justify-content-between align-items-center">
-                <label className="form-label fw-semibold small mb-1" htmlFor="adminPassword">
+              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                <label className="form-label auth-input-label mb-0" htmlFor="adminPassword">
                   Password
                 </label>
-                <Link to="/forgot-password?portal=admin" className="small text-decoration-none">
+                <Link to="/forgot-password?portal=admin" className="small text-decoration-none fw-semibold">
                   Forgot password?
                 </Link>
               </div>
-              <div className="input-group">
+              <div className="input-group auth-icon-group">
                 <span className="input-group-text bg-light">
                   <i className="fa-solid fa-lock text-muted" />
                 </span>
@@ -137,7 +147,7 @@ export default function AdminLoginPage() {
 
             <button
               type="submit"
-              className="btn btn-primary w-100 rounded-pill py-2 fw-semibold mt-2"
+              className="btn btn-auth-submit admin-submit mt-2"
               disabled={loading}
             >
               {loading ? (
@@ -156,8 +166,8 @@ export default function AdminLoginPage() {
 
           <hr className="my-4" />
 
-          <div className="d-flex justify-content-between align-items-center small text-muted">
-            <Link to="/login" className="text-decoration-none">
+          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-muted">
+            <Link to="/login" className="text-decoration-none fw-semibold">
               <i className="fa-solid fa-arrow-left me-1" />
               Traveler / Contributor Login
             </Link>

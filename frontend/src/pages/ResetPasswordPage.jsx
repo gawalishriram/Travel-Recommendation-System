@@ -2,25 +2,27 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/authService';
 import AlertBanner from '../components/AlertBanner';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 import '../styles/auth.css';
 
-function evaluateStrength(password) {
-  if (!password) return { label: '', color: 'secondary', pct: 0 };
-  let score = 0;
-  if (password.length >= 6) score += 1;
-  if (password.length >= 8) score += 1;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
-  if (/\d/.test(password)) score += 1;
-  if (/[^A-Za-z0-9]/.test(password)) score += 1;
-
-  if (score <= 2) return { label: 'Weak (use 8+ chars with numbers & symbols)', color: 'danger', pct: 33 };
-  if (score <= 3) return { label: 'Fair (add uppercase/symbols to strengthen)', color: 'warning', pct: 66 };
-  return { label: 'Strong password', color: 'success', pct: 100 };
-}
-
-export default function ResetPasswordPage() {
+export default function ResetPasswordPage({ defaultPortal = '' }) {
   const [searchParams] = useSearchParams();
   const token = (searchParams.get('token') || '').trim();
+  const portalParam = (searchParams.get('portal') || searchParams.get('role') || defaultPortal).toLowerCase();
+  const isAdminPortal = portalParam === 'admin';
+  const isContributorPortal = portalParam === 'contributor';
+
+  const backLoginPath = isAdminPortal
+    ? '/admin/login'
+    : isContributorPortal
+    ? '/login?role=contributor'
+    : '/login';
+  const forgotPath = portalParam ? `/forgot-password?portal=${portalParam}` : '/forgot-password';
+  const submitClass = isAdminPortal
+    ? 'admin-submit'
+    : isContributorPortal
+    ? 'contributor-submit'
+    : '';
 
   const [checking, setChecking] = useState(true);
   const [tokenValid, setTokenValid] = useState(false);
@@ -55,8 +57,6 @@ export default function ResetPasswordPage() {
     };
   }, [token]);
 
-  const strength = evaluateStrength(newPassword);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setAlert(null);
@@ -81,9 +81,13 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="auth-page-wrapper">
-      <div className="card border-0 shadow-lg rounded-4 text-dark" style={{ maxWidth: 460, width: '100%' }}>
-        <div className="card-body p-4 p-md-5">
+    <div
+      className={`auth-page-wrapper ${
+        isAdminPortal ? 'theme-admin' : isContributorPortal ? 'theme-contributor' : ''
+      }`}
+    >
+      <div className="card border-0 shadow-lg rounded-4 auth-card text-dark">
+        <div className="card-body p-4 p-md-5 auth-card-body">
           <div className="text-center mb-4">
             <div
               className="mx-auto mb-3 d-flex align-items-center justify-content-center text-white"
@@ -91,13 +95,19 @@ export default function ResetPasswordPage() {
                 width: 60,
                 height: 60,
                 borderRadius: '18px',
-                background: 'linear-gradient(135deg, #0062ff, #00c6ff)',
+                background: isAdminPortal
+                  ? 'linear-gradient(135deg, #0f172a, #0f766e)'
+                  : isContributorPortal
+                  ? 'linear-gradient(135deg, #0284c7, #0d9488)'
+                  : 'linear-gradient(135deg, #0062ff, #00c6ff)',
                 fontSize: 24,
               }}
             >
               <i className={`fa-solid ${done ? 'fa-circle-check' : 'fa-shield-halved'}`} />
             </div>
-            <h4 className="fw-bold mb-1">Reset Your Password</h4>
+            <h4 className="fw-bold mb-1">
+              {isAdminPortal ? 'Admin Password Reset' : isContributorPortal ? 'Contributor Password Reset' : 'Reset Your Password'}
+            </h4>
             <p className="text-muted small mb-0">TravelAI Account Recovery</p>
           </div>
 
@@ -108,21 +118,21 @@ export default function ResetPasswordPage() {
             </div>
           ) : !tokenValid ? (
             <div className="text-center">
-              <div className="alert alert-danger small">
+              <div className="alert alert-danger small" role="alert">
                 This password reset link is invalid or has expired.
               </div>
-              <Link to="/forgot-password" className="btn btn-primary rounded-pill px-4">
+              <Link to={forgotPath} className="btn btn-primary rounded-pill px-4 auth-mobile-full">
                 Request a New Reset Link
               </Link>
             </div>
           ) : done ? (
             <div className="text-center">
-              <div className="alert alert-success small">
+              <div className="alert alert-success small" role="alert">
                 Your password has been reset successfully. You can now sign in with your new password.
               </div>
               <div className="d-flex justify-content-center gap-2 flex-wrap">
-                <Link to="/login" className="btn btn-primary rounded-pill px-4">
-                  Proceed to Login
+                <Link to={backLoginPath} className="btn btn-primary rounded-pill px-4 auth-mobile-full">
+                  {isAdminPortal ? 'Proceed to Admin Login' : isContributorPortal ? 'Proceed to Contributor Login' : 'Proceed to Login'}
                 </Link>
               </div>
             </div>
@@ -131,10 +141,10 @@ export default function ResetPasswordPage() {
               <AlertBanner alert={alert} onClose={() => setAlert(null)} className="mb-3" />
               <form onSubmit={handleSubmit} noValidate>
                 <div className="mb-3">
-                  <label className="form-label fw-semibold small" htmlFor="newPass">
+                  <label className="form-label auth-input-label" htmlFor="newPass">
                     New Password
                   </label>
-                  <div className="input-group">
+                  <div className="input-group auth-password-group">
                     <input
                       id="newPass"
                       type={showNew ? 'text' : 'password'}
@@ -154,26 +164,14 @@ export default function ResetPasswordPage() {
                       <i className={`fa-solid ${showNew ? 'fa-eye-slash' : 'fa-eye'}`} />
                     </button>
                   </div>
-                  {newPassword && (
-                    <div className="mt-2">
-                      <div className="progress" style={{ height: 5 }}>
-                        <div
-                          className={`progress-bar bg-${strength.color}`}
-                          style={{ width: `${strength.pct}%` }}
-                        />
-                      </div>
-                      <small className={`text-${strength.color} d-block mt-1`}>
-                        {strength.label}
-                      </small>
-                    </div>
-                  )}
+                  <PasswordStrengthMeter password={newPassword} />
                 </div>
 
                 <div className="mb-3">
-                  <label className="form-label fw-semibold small" htmlFor="confirmPass">
+                  <label className="form-label auth-input-label" htmlFor="confirmPass">
                     Confirm New Password
                   </label>
-                  <div className="input-group">
+                  <div className="input-group auth-password-group">
                     <input
                       id="confirmPass"
                       type={showConfirm ? 'text' : 'password'}
@@ -202,7 +200,7 @@ export default function ResetPasswordPage() {
 
                 <button
                   type="submit"
-                  className="btn btn-primary w-100 rounded-pill py-2 fw-semibold"
+                  className={`btn btn-auth-submit ${submitClass}`}
                   disabled={loading}
                 >
                   {loading ? (
@@ -218,9 +216,12 @@ export default function ResetPasswordPage() {
             </>
           )}
 
-          <div className="text-center mt-4 pt-3 border-top">
-            <Link to="/login" className="small text-muted text-decoration-none">
-              Back to Login
+          <div className="text-center mt-4 pt-3 border-top d-flex justify-content-center gap-3 flex-wrap">
+            <Link to={backLoginPath} className="small text-muted text-decoration-none fw-semibold">
+              {isAdminPortal ? 'Back to Admin Login' : isContributorPortal ? 'Back to Contributor Login' : 'Back to Login'}
+            </Link>
+            <Link to="/" className="small text-muted text-decoration-none">
+              Home Portal
             </Link>
           </div>
         </div>
