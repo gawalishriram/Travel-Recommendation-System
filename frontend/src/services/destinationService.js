@@ -16,6 +16,14 @@ export const destinationService = {
 
   getFilters: () => apiRequest('/destinations/filters', { cacheTtlMs: 60000 }),
 
+  searchLocations: (q) =>
+    apiRequest(`/location/search?q=${encodeURIComponent((q || '').trim())}`, { cacheTtlMs: 60000 }),
+
+  reverseGeocode: (lat, lng) =>
+    apiRequest(`/location/reverse?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, {
+      cacheTtlMs: 60000,
+    }),
+
   getSuggestions: (q) =>
     apiRequest(`/destinations/suggestions?q=${encodeURIComponent(q || '')}`, { cacheTtlMs: 20000 }),
 

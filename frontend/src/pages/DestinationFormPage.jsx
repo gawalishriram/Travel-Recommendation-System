@@ -28,6 +28,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
     state: '',
     city: '',
     location: '',
+    fullAddress: '',
     category: 'Adventure',
     season: 'Summer',
     bestTimeToVisit: '',
@@ -62,6 +63,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
           state: d.state || '',
           city: d.city || '',
           location: d.location || '',
+          fullAddress: d.fullAddress || '',
           category: d.category || 'Adventure',
           season: d.season || 'Summer',
           bestTimeToVisit: d.bestTimeToVisit || '',
@@ -172,14 +174,16 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
   };
 
   const handleMapSelect = (loc) => {
+    const overwrite = loc.overwriteAdminFields !== false;
     setForm((prev) => ({
       ...prev,
       latitude: loc.latitude != null ? String(loc.latitude) : prev.latitude,
       longitude: loc.longitude != null ? String(loc.longitude) : prev.longitude,
-      city: prev.city.trim() ? prev.city : (loc.city || prev.city),
-      state: prev.state.trim() ? prev.state : (loc.state || prev.state),
-      country: prev.country.trim() ? prev.country : (loc.country || prev.country),
+      city: overwrite && loc.city ? loc.city : (prev.city.trim() ? prev.city : (loc.city || prev.city)),
+      state: overwrite && loc.state ? loc.state : (prev.state.trim() ? prev.state : (loc.state || prev.state)),
+      country: overwrite && loc.country ? loc.country : (prev.country.trim() ? prev.country : (loc.country || prev.country)),
       location: loc.location || prev.location,
+      fullAddress: loc.fullAddress || prev.fullAddress,
     }));
   };
 
@@ -189,8 +193,30 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
       setAlert({ type: 'danger', text: 'Destination name and full description are required.' });
       return;
     }
+    if (!form.country.trim() || !form.state.trim() || !form.city.trim()) {
+      setAlert({ type: 'danger', text: 'Country, state/province, and city/district are required.' });
+      return;
+    }
     if (!form.budget || Number(form.budget) < 0) {
       setAlert({ type: 'danger', text: 'Please enter a valid estimated budget.' });
+      return;
+    }
+    const latNum = Number(form.latitude);
+    const lngNum = Number(form.longitude);
+    const hasCoords =
+      form.latitude !== '' &&
+      form.longitude !== '' &&
+      Number.isFinite(latNum) &&
+      Number.isFinite(lngNum) &&
+      latNum >= -90 &&
+      latNum <= 90 &&
+      lngNum >= -180 &&
+      lngNum <= 180;
+    if (!hasCoords) {
+      setAlert({
+        type: 'danger',
+        text: 'Please select a valid destination location on the interactive map (valid latitude -90..90 and longitude -180..180).',
+      });
       return;
     }
     setSaving(true);
@@ -205,13 +231,14 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
         state: form.state.trim(),
         city: form.city.trim(),
         location: form.location.trim() || [form.city, form.state, form.country].filter(Boolean).join(', '),
+        fullAddress: form.fullAddress.trim() || null,
         category: form.category,
         season: form.season,
         bestTimeToVisit: form.bestTimeToVisit.trim(),
         budget: Number(form.budget),
         typicalDurationDays: form.typicalDurationDays ? Number(form.typicalDurationDays) : null,
-        latitude: form.latitude ? Number(form.latitude) : null,
-        longitude: form.longitude ? Number(form.longitude) : null,
+        latitude: latNum,
+        longitude: lngNum,
         highlights: form.highlights.trim(),
         nearbyAttractions: form.nearbyAttractions.trim(),
         activities: form.activities.trim(),
@@ -263,7 +290,7 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
         onChange={handleReplaceFile}
       />
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 960 }}>
+      <form onSubmit={handleSubmit} noValidate className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm" style={{ maxWidth: 960 }}>
         <div className="row g-3">
           <div className="col-md-6">
             <label className="form-label small fw-semibold">Destination Name *</label>
@@ -342,22 +369,35 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
             <InteractiveMapPicker
               latitude={form.latitude}
               longitude={form.longitude}
+              locationLabel={form.location}
+              fullAddress={form.fullAddress}
               defaultSearch={[form.city || form.name, form.state].filter(Boolean).join(', ')}
               onSelectLocation={handleMapSelect}
             />
           </div>
 
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">Latitude</label>
-            <input type="number" step="any" className="form-control" placeholder="e.g. 17.9307" value={form.latitude} onChange={handleChange('latitude')} />
+            <label className="form-label small fw-semibold">Latitude *</label>
+            <input type="number" step="any" min={-90} max={90} className="form-control" placeholder="e.g. 17.9307" value={form.latitude} onChange={handleChange('latitude')} required />
           </div>
           <div className="col-md-4">
-            <label className="form-label small fw-semibold">Longitude</label>
-            <input type="number" step="any" className="form-control" placeholder="e.g. 73.6477" value={form.longitude} onChange={handleChange('longitude')} />
+            <label className="form-label small fw-semibold">Longitude *</label>
+            <input type="number" step="any" min={-180} max={180} className="form-control" placeholder="e.g. 73.6477" value={form.longitude} onChange={handleChange('longitude')} required />
           </div>
           <div className="col-md-4">
             <label className="form-label small fw-semibold">Display Location Label</label>
             <input type="text" className="form-control" placeholder="City, State, Country" value={form.location} onChange={handleChange('location')} />
+          </div>
+          <div className="col-12">
+            <label className="form-label small fw-semibold">Full Address (Auto-populated or Manual)</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Complete street / area / district / postal address"
+              value={form.fullAddress}
+              onChange={handleChange('fullAddress')}
+              maxLength={500}
+            />
           </div>
 
           <div className="col-12">

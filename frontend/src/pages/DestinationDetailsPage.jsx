@@ -523,6 +523,12 @@ export default function DestinationDetailsPage() {
                         height={290}
                         onSelectDestination={(destId) => navigate(`/destinations/${destId}`)}
                       />
+                      {destination.fullAddress && (
+                        <div className="small text-muted mt-2 text-break">
+                          <i className="fa-solid fa-location-dot text-primary me-1" />
+                          {destination.fullAddress}
+                        </div>
+                      )}
                       <a
                         href={`https://www.openstreetmap.org/?mlat=${destination.latitude}&mlon=${destination.longitude}#map=12/${destination.latitude}/${destination.longitude}`}
                         target="_blank"

@@ -1,0 +1,2 @@
+ALTER TABLE destinations
+    ADD COLUMN IF NOT EXISTS full_address VARCHAR(500) NULL;

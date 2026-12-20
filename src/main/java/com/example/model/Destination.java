@@ -69,6 +69,9 @@ public class Destination {
     @Column(name = "location", length = 200)
     private String location;
 
+    @Column(name = "full_address", length = 500)
+    private String fullAddress;
+
     @Column(name = "country", length = 100)
     private String country;
 
@@ -249,6 +252,14 @@ public class Destination {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public String getFullAddress() {
+        return fullAddress;
+    }
+
+    public void setFullAddress(String fullAddress) {
+        this.fullAddress = fullAddress;
     }
 
     public String getCountry() {

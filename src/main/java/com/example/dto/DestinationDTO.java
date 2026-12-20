@@ -43,10 +43,20 @@ public class DestinationDTO {
     private String imageUrl;
     private String primaryImageUrl;
     private String location;
+
+    @Size(max = 500, message = "Full address must not exceed 500 characters")
+    private String fullAddress;
+
     private String country;
     private String state;
     private String city;
+
+    @DecimalMin(value = "-90.0", message = "Latitude must be between -90 and 90")
+    @DecimalMax(value = "90.0", message = "Latitude must be between -90 and 90")
     private Double latitude;
+
+    @DecimalMin(value = "-180.0", message = "Longitude must be between -180 and 180")
+    @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180")
     private Double longitude;
 
     @Min(value = 1, message = "Duration must be at least 1 day")
@@ -171,6 +181,14 @@ public class DestinationDTO {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public String getFullAddress() {
+        return fullAddress;
+    }
+
+    public void setFullAddress(String fullAddress) {
+        this.fullAddress = fullAddress;
     }
 
     public String getCountry() {

@@ -251,6 +251,12 @@ export default function ViewDestinationPage() {
                     Interactive Map Location ({destination.latitude}, {destination.longitude})
                   </h6>
                   <DestinationMap destinations={[destination]} height={260} />
+                  {destination.fullAddress && (
+                    <div className="small text-muted mt-2 text-break">
+                      <i className="fa-solid fa-location-dot text-primary me-1" />
+                      {destination.fullAddress}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

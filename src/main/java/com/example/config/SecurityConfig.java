@@ -79,6 +79,8 @@ public class SecurityConfig {
                 // Public read-only endpoints (service filters to APPROVED & active)
                 .requestMatchers(
                     HttpMethod.GET,
+                    "/location/**",
+                    "/api/location/**",
                     "/destinations",
                     "/destinations/page",
                     "/destinations/search",

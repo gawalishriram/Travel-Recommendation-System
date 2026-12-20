@@ -290,6 +290,12 @@ export default function AdminApprovalsPage({ type = 'DESTINATIONS' }) {
                             Map Location ({previewItem.latitude}, {previewItem.longitude})
                           </div>
                           <DestinationMap destinations={[previewItem]} height={240} />
+                          {previewItem.fullAddress && (
+                            <div className="small text-muted mt-2 text-break">
+                              <i className="fa-solid fa-location-dot text-primary me-1" />
+                              {previewItem.fullAddress}
+                            </div>
+                          )}
                         </div>
                       )}
                     </>

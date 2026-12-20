@@ -706,11 +706,13 @@ public class DestinationServiceImpl implements DestinationService {
         dest.setCountry(trimOrNull(dto.getCountry()));
         dest.setState(trimOrNull(dto.getState()));
         dest.setCity(trimOrNull(dto.getCity()));
+        dest.setFullAddress(trimOrNull(dto.getFullAddress()));
         if (dto.getLocation() != null && !dto.getLocation().isBlank()) {
             dest.setLocation(dto.getLocation().trim());
         } else {
             dest.setLocation(buildLocationLabel(dest.getCity(), dest.getState(), dest.getCountry()));
         }
+        validateCoordinatesIfProvided(dto.getLatitude(), dto.getLongitude());
         dest.setLatitude(dto.getLatitude());
         dest.setLongitude(dto.getLongitude());
         dest.setTypicalDurationDays(dto.getTypicalDurationDays());
@@ -830,6 +832,7 @@ public class DestinationServiceImpl implements DestinationService {
         dto.setRating(d.getRating());
         dto.setImageUrl(d.getImageUrl());
         dto.setLocation(d.getLocation());
+        dto.setFullAddress(d.getFullAddress());
         dto.setCountry(d.getCountry());
         dto.setState(d.getState());
         dto.setCity(d.getCity());
@@ -883,6 +886,21 @@ public class DestinationServiceImpl implements DestinationService {
         dto.setPrimaryImageUrl(primaryUrl);
         dto.setReviewCount(reviewCount);
         return dto;
+    }
+
+    private void validateCoordinatesIfProvided(Double lat, Double lng) {
+        if (lat == null && lng == null) {
+            return;
+        }
+        if (lat == null || lng == null) {
+            throw new BadRequestException("Both latitude and longitude must be provided together.");
+        }
+        if (Double.isNaN(lat) || Double.isInfinite(lat) || lat < -90.0 || lat > 90.0) {
+            throw new BadRequestException("Latitude must be between -90 and 90.");
+        }
+        if (Double.isNaN(lng) || Double.isInfinite(lng) || lng < -180.0 || lng > 180.0) {
+            throw new BadRequestException("Longitude must be between -180 and 180.");
+        }
     }
 
     private String firstNonBlank(String a, String b) {

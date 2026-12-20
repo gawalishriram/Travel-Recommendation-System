@@ -1,22 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import { destinationService } from '../services/destinationService';
 
-const FALLBACK_COORDS = [
-  { name: 'Pune, Maharashtra, India', city: 'Pune', state: 'Maharashtra', country: 'India', lat: 18.5204, lng: 73.8567 },
-  { name: 'Mumbai, Maharashtra, India', city: 'Mumbai', state: 'Maharashtra', country: 'India', lat: 19.076, lng: 72.8777 },
-  { name: 'Manali, Himachal Pradesh, India', city: 'Manali', state: 'Himachal Pradesh', country: 'India', lat: 32.2432, lng: 77.1892 },
-  { name: 'Mahabaleshwar, Maharashtra, India', city: 'Mahabaleshwar', state: 'Maharashtra', country: 'India', lat: 17.9307, lng: 73.6477 },
-  { name: 'Goa, India', city: 'Panaji', state: 'Goa', country: 'India', lat: 15.2993, lng: 74.124 },
-  { name: 'Jaipur, Rajasthan, India', city: 'Jaipur', state: 'Rajasthan', country: 'India', lat: 26.9124, lng: 75.7873 },
-  { name: 'Munnar, Kerala, India', city: 'Munnar', state: 'Kerala', country: 'India', lat: 10.0889, lng: 77.0595 },
-  { name: 'Leh, Ladakh, India', city: 'Leh', state: 'Ladakh', country: 'India', lat: 34.1526, lng: 77.5771 },
-  { name: 'Rishikesh, Uttarakhand, India', city: 'Rishikesh', state: 'Uttarakhand', country: 'India', lat: 30.0869, lng: 78.2676 },
-  { name: 'Darjeeling, West Bengal, India', city: 'Darjeeling', state: 'West Bengal', country: 'India', lat: 27.041, lng: 88.2663 },
-];
+function createPinIcon() {
+  return L.divIcon({
+    className: 'travelai-picker-pin',
+    html: '<div style="width:30px;height:30px;border-radius:50%;background:#ef4444;color:#fff;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,68,68,0.45);font-size:13px;"><i class="fa-solid fa-location-dot"></i></div>',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+function isValidCoordPair(lat, lng) {
+  if (lat === '' || lng === '' || lat == null || lng == null) return false;
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  return (
+    Number.isFinite(latNum) &&
+    Number.isFinite(lngNum) &&
+    latNum >= -90 &&
+    latNum <= 90 &&
+    lngNum >= -180 &&
+    lngNum <= 180
+  );
+}
 
 export default function InteractiveMapPicker({
   latitude,
   longitude,
+  locationLabel = '',
+  fullAddress = '',
   onSelectLocation,
   defaultSearch = '',
 }) {
@@ -26,47 +39,117 @@ export default function InteractiveMapPicker({
   const onSelectRef = useRef(onSelectLocation);
   onSelectRef.current = onSelectLocation;
 
+  const autoFillRef = useRef(true);
+  const skipNextAutocompleteRef = useRef(false);
+  const searchSeqRef = useRef(0);
+
   const [searchQuery, setSearchQuery] = useState(defaultSearch);
   const [searching, setSearching] = useState(false);
+  const [reversing, setReversing] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
-  const [resolvedAddress, setResolvedAddress] = useState('');
-  const [searchNote, setSearchNote] = useState('');
+  const [resolvedAddress, setResolvedAddress] = useState(fullAddress || '');
+  const [resolvedLabel, setResolvedLabel] = useState(locationLabel || '');
+  const [searchError, setSearchError] = useState('');
+  const [autoFillAdminFields, setAutoFillAdminFields] = useState(true);
 
-  const reverseGeocode = async (lat, lng, shouldEmitAddress = true) => {
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&addressdetails=1`,
-        { headers: { Accept: 'application/json' } }
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      const addr = data?.address || {};
-      const city = addr.city || addr.town || addr.village || addr.county || '';
-      const state = addr.state || '';
-      const country = addr.country || '';
-      const displayName = data?.display_name || [city, state, country].filter(Boolean).join(', ');
-      setResolvedAddress(displayName);
-      if (shouldEmitAddress && onSelectRef.current) {
-        onSelectRef.current({
-          latitude: Number(lat.toFixed(6)),
-          longitude: Number(lng.toFixed(6)),
-          city,
-          state,
-          country,
-          location: displayName,
-        });
-      }
-    } catch {
-      // Ignore offline/rate-limit reverse geocoding errors; coordinates remain valid
+  useEffect(() => {
+    autoFillRef.current = autoFillAdminFields;
+  }, [autoFillAdminFields]);
+
+  useEffect(() => {
+    if (fullAddress) setResolvedAddress(fullAddress);
+  }, [fullAddress]);
+
+  useEffect(() => {
+    if (locationLabel) setResolvedLabel(locationLabel);
+  }, [locationLabel]);
+
+  const emitSelection = useCallback((payload, forceAdminFields = false) => {
+    if (onSelectRef.current) {
+      onSelectRef.current({
+        ...payload,
+        overwriteAdminFields: forceAdminFields || autoFillRef.current,
+      });
     }
-  };
+  }, []);
+
+  const performReverseGeocode = useCallback(
+    async (lat, lng, emitFields = true) => {
+      if (!isValidCoordPair(lat, lng)) return;
+      setReversing(true);
+      try {
+        const res = await destinationService.reverseGeocode(lat, lng);
+        const label = res?.shortLabel || [res?.city, res?.state, res?.country].filter(Boolean).join(', ');
+        const address = res?.fullAddress || res?.displayName || label;
+        setResolvedAddress(address || '');
+        if (label) setResolvedLabel(label);
+        if (emitFields) {
+          emitSelection(
+            {
+              latitude: Number(Number(lat).toFixed(6)),
+              longitude: Number(Number(lng).toFixed(6)),
+              city: res?.city || '',
+              state: res?.state || '',
+              country: res?.country || '',
+              location: label || address || '',
+              fullAddress: address || '',
+            },
+            false
+          );
+        }
+      } catch {
+        // Coordinates remain valid even if reverse lookup is unavailable
+      } finally {
+        setReversing(false);
+      }
+    },
+    [emitSelection]
+  );
+
+  const attachOrMoveMarker = useCallback(
+    (map, lat, lng, { shouldReverse = true, zoomTo = null } = {}) => {
+      if (!map || !isValidCoordPair(lat, lng)) return;
+      const numLat = Number(lat);
+      const numLng = Number(lng);
+
+      if (!markerRef.current) {
+        markerRef.current = L.marker([numLat, numLng], {
+          draggable: true,
+          icon: createPinIcon(),
+        }).addTo(map);
+        markerRef.current.on('dragend', () => {
+          const pos = markerRef.current.getLatLng();
+          emitSelection({
+            latitude: Number(pos.lat.toFixed(6)),
+            longitude: Number(pos.lng.toFixed(6)),
+          });
+          performReverseGeocode(pos.lat, pos.lng, true);
+        });
+      } else {
+        markerRef.current.setLatLng([numLat, numLng]);
+      }
+
+      if (zoomTo != null) {
+        map.setView([numLat, numLng], zoomTo);
+      }
+
+      if (shouldReverse) {
+        emitSelection({
+          latitude: Number(numLat.toFixed(6)),
+          longitude: Number(numLng.toFixed(6)),
+        });
+        performReverseGeocode(numLat, numLng, true);
+      }
+    },
+    [emitSelection, performReverseGeocode]
+  );
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initialLat = latitude !== '' && latitude != null && !Number.isNaN(Number(latitude)) ? Number(latitude) : 20.5937;
-    const initialLng = longitude !== '' && longitude != null && !Number.isNaN(Number(longitude)) ? Number(longitude) : 78.9629;
-    const hasCoords = latitude !== '' && latitude != null && longitude !== '' && longitude != null;
+    const hasCoords = isValidCoordPair(latitude, longitude);
+    const initialLat = hasCoords ? Number(latitude) : 20.5937;
+    const initialLng = hasCoords ? Number(longitude) : 78.9629;
 
     const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView(
       [initialLat, initialLng],
@@ -79,46 +162,14 @@ export default function InteractiveMapPicker({
       maxZoom: 18,
     }).addTo(map);
 
-    const placeOrMoveMarker = (lat, lng, shouldReverse = true) => {
-      if (!markerRef.current) {
-        const pinIcon = L.divIcon({
-          className: 'travelai-picker-pin',
-          html: '<div style="width:30px;height:30px;border-radius:50%;background:#ef4444;color:#fff;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,68,68,0.45);font-size:13px;"><i class="fa-solid fa-location-dot"></i></div>',
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-        });
-        markerRef.current = L.marker([lat, lng], { draggable: true, icon: pinIcon }).addTo(map);
-        markerRef.current.on('dragend', () => {
-          const pos = markerRef.current.getLatLng();
-          if (onSelectRef.current) {
-            onSelectRef.current({
-              latitude: Number(pos.lat.toFixed(6)),
-              longitude: Number(pos.lng.toFixed(6)),
-            });
-          }
-          reverseGeocode(pos.lat, pos.lng, true);
-        });
-      } else {
-        markerRef.current.setLatLng([lat, lng]);
-      }
-
-      if (onSelectRef.current) {
-        onSelectRef.current({
-          latitude: Number(lat.toFixed(6)),
-          longitude: Number(lng.toFixed(6)),
-        });
-      }
-      if (shouldReverse) {
-        reverseGeocode(lat, lng, true);
-      }
-    };
-
     if (hasCoords) {
-      placeOrMoveMarker(initialLat, initialLng, false);
+      attachOrMoveMarker(map, initialLat, initialLng, { shouldReverse: false });
     }
 
     map.on('click', (e) => {
-      placeOrMoveMarker(e.latlng.lat, e.latlng.lng, true);
+      setSuggestions([]);
+      setSearchError('');
+      attachOrMoveMarker(map, e.latlng.lat, e.latlng.lng, { shouldReverse: true });
     });
 
     const resizeTimer = setTimeout(() => {
@@ -136,34 +187,15 @@ export default function InteractiveMapPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync external manual coordinate edits onto the map marker
+  // Sync manual coordinate edits onto the Leaflet marker
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    if (latitude === '' || longitude === '' || latitude == null || longitude == null) return;
+    if (!map || !isValidCoordPair(latitude, longitude)) return;
     const lat = Number(latitude);
     const lng = Number(longitude);
-    if (Number.isNaN(lat) || Number.isNaN(lng)) return;
 
     if (!markerRef.current) {
-      const pinIcon = L.divIcon({
-        className: 'travelai-picker-pin',
-        html: '<div style="width:30px;height:30px;border-radius:50%;background:#ef4444;color:#fff;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,68,68,0.45);font-size:13px;"><i class="fa-solid fa-location-dot"></i></div>',
-        iconSize: [30, 30],
-        iconAnchor: [15, 15],
-      });
-      markerRef.current = L.marker([lat, lng], { draggable: true, icon: pinIcon }).addTo(map);
-      markerRef.current.on('dragend', () => {
-        const pos = markerRef.current.getLatLng();
-        if (onSelectRef.current) {
-          onSelectRef.current({
-            latitude: Number(pos.lat.toFixed(6)),
-            longitude: Number(pos.lng.toFixed(6)),
-          });
-        }
-        reverseGeocode(pos.lat, pos.lng, true);
-      });
-      map.setView([lat, lng], 12);
+      attachOrMoveMarker(map, lat, lng, { shouldReverse: false, zoomTo: 12 });
     } else {
       const cur = markerRef.current.getLatLng();
       if (Math.abs(cur.lat - lat) > 0.0001 || Math.abs(cur.lng - lng) > 0.0001) {
@@ -171,118 +203,129 @@ export default function InteractiveMapPicker({
         map.panTo([lat, lng]);
       }
     }
-  }, [latitude, longitude]);
+  }, [latitude, longitude, attachOrMoveMarker]);
 
-  const handleSearch = async () => {
-    const q = searchQuery.trim();
-    if (!q) return;
-    setSearching(true);
-    setSearchNote('');
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(q)}`,
-        { headers: { Accept: 'application/json' } }
-      );
-      if (res.ok) {
-        const list = await res.json();
-        if (Array.isArray(list) && list.length > 0) {
-          setSuggestions(
-            list.map((item) => ({
-              label: item.display_name,
-              lat: Number(item.lat),
-              lng: Number(item.lon),
-              city: item.address?.city || item.address?.town || item.address?.village || item.address?.county || '',
-              state: item.address?.state || '',
-              country: item.address?.country || '',
-            }))
-          );
-          setSearching(false);
-          return;
-        }
-      }
-      throw new Error('Fallback');
-    } catch {
-      const lower = q.toLowerCase();
-      const localMatches = FALLBACK_COORDS.filter((c) => c.name.toLowerCase().includes(lower));
-      setSuggestions(
-        localMatches.map((c) => ({
-          label: c.name,
-          lat: c.lat,
-          lng: c.lng,
-          city: c.city,
-          state: c.state,
-          country: c.country,
-        }))
-      );
-      if (localMatches.length === 0) {
-        setSearchNote('No matching places found. Try clicking directly on the map to pin your location.');
-      }
-    } finally {
-      setSearching(false);
+  const runPlaceSearch = useCallback(async (rawQuery) => {
+    const q = (rawQuery || '').trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      return;
     }
-  };
+    const seq = ++searchSeqRef.current;
+    setSearching(true);
+    setSearchError('');
+    try {
+      const list = await destinationService.searchLocations(q);
+      if (seq !== searchSeqRef.current) return;
+      const items = Array.isArray(list) ? list : [];
+      setSuggestions(items);
+      if (items.length === 0) {
+        setSearchError('No matching places found. Try another keyword or click directly on the map.');
+      }
+    } catch (err) {
+      if (seq !== searchSeqRef.current) return;
+      setSuggestions([]);
+      setSearchError(err.message || 'Location search failed. You can click directly on the map to pin.');
+    } finally {
+      if (seq === searchSeqRef.current) {
+        setSearching(false);
+      }
+    }
+  }, []);
+
+  // Debounced autocomplete when Contributor types >= 3 chars
+  useEffect(() => {
+    if (skipNextAutocompleteRef.current) {
+      skipNextAutocompleteRef.current = false;
+      return undefined;
+    }
+    const q = searchQuery.trim();
+    if (q.length < 3) {
+      setSuggestions([]);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      runPlaceSearch(q);
+    }, 380);
+    return () => clearTimeout(timer);
+  }, [searchQuery, runPlaceSearch]);
 
   const chooseSuggestion = (item) => {
+    skipNextAutocompleteRef.current = true;
     setSuggestions([]);
-    setResolvedAddress(item.label);
+    setSearchError('');
+    setSearchQuery(item.shortLabel || item.displayName || '');
+    const address = item.fullAddress || item.displayName || '';
+    const label = item.shortLabel || [item.city, item.state, item.country].filter(Boolean).join(', ');
+    setResolvedAddress(address);
+    setResolvedLabel(label);
+
     const map = mapRef.current;
     if (map) {
-      map.setView([item.lat, item.lng], 13);
-      if (!markerRef.current) {
-        const pinIcon = L.divIcon({
-          className: 'travelai-picker-pin',
-          html: '<div style="width:30px;height:30px;border-radius:50%;background:#ef4444;color:#fff;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,68,68,0.45);font-size:13px;"><i class="fa-solid fa-location-dot"></i></div>',
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-        });
-        markerRef.current = L.marker([item.lat, item.lng], { draggable: true, icon: pinIcon }).addTo(map);
-      } else {
-        markerRef.current.setLatLng([item.lat, item.lng]);
-      }
+      attachOrMoveMarker(map, item.latitude, item.longitude, { shouldReverse: false, zoomTo: 13 });
     }
-    if (onSelectRef.current) {
-      onSelectRef.current({
-        latitude: Number(item.lat.toFixed(6)),
-        longitude: Number(item.lng.toFixed(6)),
-        city: item.city,
-        state: item.state,
-        country: item.country,
-        location: item.label,
-      });
-    }
+
+    emitSelection(
+      {
+        latitude: Number(Number(item.latitude).toFixed(6)),
+        longitude: Number(Number(item.longitude).toFixed(6)),
+        city: item.city || '',
+        state: item.state || '',
+        country: item.country || '',
+        location: label || address,
+        fullAddress: address,
+      },
+      true
+    );
   };
+
+  const hasValidSelection = isValidCoordPair(latitude, longitude);
 
   return (
     <div className="p-3 rounded-4 border bg-light">
       <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
         <div className="fw-bold small text-dark">
           <i className="fa-solid fa-map-location-dot text-primary me-2" />
-          Interactive Map Location Picker
+          Interactive Destination Location *
         </div>
-        <small className="text-muted">
-          Search a place, click anywhere on the map, or drag the red pin to set exact coordinates.
-        </small>
+        <div className="form-check form-switch m-0">
+          <input
+            id="autoFillLocationSwitch"
+            className="form-check-input"
+            type="checkbox"
+            checked={autoFillAdminFields}
+            onChange={(e) => setAutoFillAdminFields(e.target.checked)}
+          />
+          <label className="form-check-label small text-muted" htmlFor="autoFillLocationSwitch">
+            Auto-fill city, state &amp; country
+          </label>
+        </div>
       </div>
+
+      <small className="text-muted d-block mb-2">
+        Search and select a place, click on the map, or drag the red pin to set exact coordinates.
+      </small>
 
       <div className="position-relative mb-3">
         <div className="input-group">
           <input
             type="text"
             className="form-control"
-            placeholder="Search destination, city, village, or landmark (e.g. Mahabaleshwar, Mapro Garden)..."
+            placeholder="Search destination, city, landmark, or village (e.g. Mahabaleshwar)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                handleSearch();
+                runPlaceSearch(searchQuery);
               }
             }}
+            aria-label="Search destination location"
           />
           <button
             type="button"
             className="btn btn-primary px-3 fw-semibold"
-            onClick={handleSearch}
+            onClick={() => runPlaceSearch(searchQuery)}
             disabled={searching}
           >
             {searching ? (
@@ -296,17 +339,27 @@ export default function InteractiveMapPicker({
         </div>
 
         {suggestions.length > 0 && (
-          <div className="search-suggestions-dropdown">
+          <div className="search-suggestions-dropdown" role="listbox" aria-label="Location suggestions">
             {suggestions.map((item, idx) => (
               <button
-                key={idx}
+                key={`${item.latitude}-${item.longitude}-${idx}`}
                 type="button"
+                role="option"
                 className="search-suggestion-item"
                 onClick={() => chooseSuggestion(item)}
               >
-                <span className="small fw-semibold text-dark text-break">{item.label}</span>
+                <div className="text-start min-w-0">
+                  <div className="small fw-semibold text-dark text-break">
+                    {item.shortLabel || item.displayName}
+                  </div>
+                  {item.fullAddress && (
+                    <div className="text-muted text-break" style={{ fontSize: '0.75rem' }}>
+                      {item.fullAddress}
+                    </div>
+                  )}
+                </div>
                 <span className="badge bg-primary-subtle text-primary rounded-pill flex-shrink-0">
-                  Select
+                  Pin
                 </span>
               </button>
             ))}
@@ -314,7 +367,12 @@ export default function InteractiveMapPicker({
         )}
       </div>
 
-      {searchNote && <div className="small text-muted mb-2">{searchNote}</div>}
+      {searchError && (
+        <div className="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-3 px-3 py-2 mb-2">
+          <i className="fa-solid fa-triangle-exclamation me-1" />
+          {searchError}
+        </div>
+      )}
 
       <div
         ref={containerRef}
@@ -323,12 +381,47 @@ export default function InteractiveMapPicker({
         aria-label="Interactive Location Picker Map"
       />
 
-      {resolvedAddress && (
-        <div className="small text-secondary bg-white border rounded-3 px-3 py-2 text-break">
-          <i className="fa-solid fa-pin text-danger me-1" />
-          <strong>Selected Location:</strong> {resolvedAddress}
+      <div className="bg-white border rounded-3 p-3 d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div className="min-w-0 flex-grow-1">
+          <div className="d-flex align-items-center flex-wrap gap-2 mb-1">
+            <span className={`badge rounded-pill ${hasValidSelection ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>
+              <i className={`fa-solid ${hasValidSelection ? 'fa-circle-check' : 'fa-location-crosshairs'} me-1`} />
+              {hasValidSelection ? 'Location Pinned' : 'No Location Selected Yet'}
+            </span>
+            {hasValidSelection && (
+              <span className="badge bg-light text-dark border rounded-pill">
+                {Number(latitude).toFixed(6)}, {Number(longitude).toFixed(6)}
+              </span>
+            )}
+            {reversing && (
+              <span className="small text-primary">
+                <span className="spinner-border spinner-border-sm me-1" />
+                Resolving address...
+              </span>
+            )}
+          </div>
+
+          {resolvedLabel && (
+            <div className="small fw-semibold text-dark text-break">
+              {resolvedLabel}
+            </div>
+          )}
+          <div className="small text-muted text-break">
+            {resolvedAddress || (hasValidSelection ? 'Coordinates selected cleanly. You can also type or lookup an address.' : 'Search a place above or click anywhere on the map to pin coordinates.')}
+          </div>
         </div>
-      )}
+
+        {hasValidSelection && (
+          <button
+            type="button"
+            className="btn btn-outline-primary btn-sm rounded-pill px-3 flex-shrink-0"
+            onClick={() => performReverseGeocode(Number(latitude), Number(longitude), true)}
+            disabled={reversing}
+          >
+            <i className="fa-solid fa-rotate me-1" /> Verify Address
+          </button>
+        )}
+      </div>
     </div>
   );
 }
