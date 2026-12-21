@@ -30,6 +30,18 @@ public class FileStorageConfig {
         return rootUploadDirectory.resolve("profiles").toAbsolutePath().normalize();
     }
 
+    public Path getReviewUploadDirectory() {
+        return rootUploadDirectory.resolve("reviews").toAbsolutePath().normalize();
+    }
+
+    public Path getVideoUploadDirectory() {
+        return rootUploadDirectory.resolve("videos").toAbsolutePath().normalize();
+    }
+
+    public Path getVideoThumbnailUploadDirectory() {
+        return rootUploadDirectory.resolve("video-thumbnails").toAbsolutePath().normalize();
+    }
+
     public Path getRootUploadDirectory() {
         return rootUploadDirectory;
     }

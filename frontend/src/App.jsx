@@ -10,6 +10,8 @@ const PackagesPage = lazy(() => import('./pages/PackagesPage'));
 const DestinationDetailsPage = lazy(() => import('./pages/DestinationDetailsPage'));
 const PackageDetailsPage = lazy(() => import('./pages/PackageDetailsPage'));
 const RecommendationsPage = lazy(() => import('./pages/RecommendationsPage'));
+const TripPlannerPage = lazy(() => import('./pages/TripPlannerPage'));
+const SharedItineraryPage = lazy(() => import('./pages/SharedItineraryPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
@@ -28,6 +30,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const ContributorDashboardPage = lazy(() => import('./pages/ContributorDashboardPage'));
 const ContributorDestinationsPage = lazy(() => import('./pages/ContributorDestinationsPage'));
 const ContributorPackagesPage = lazy(() => import('./pages/ContributorPackagesPage'));
+const ContributorVideosPage = lazy(() => import('./pages/ContributorVideosPage'));
 const DestinationFormPage = lazy(() => import('./pages/DestinationFormPage'));
 const PackageFormPage = lazy(() => import('./pages/PackageFormPage'));
 
@@ -35,6 +38,7 @@ const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
 const ManageDestinationsPage = lazy(() => import('./pages/ManageDestinationsPage'));
 const ViewDestinationPage = lazy(() => import('./pages/ViewDestinationPage'));
 const AdminApprovalsPage = lazy(() => import('./pages/AdminApprovalsPage'));
+const AdminVideoModerationPage = lazy(() => import('./pages/AdminVideoModerationPage'));
 const AdminPackagesPage = lazy(() => import('./pages/AdminPackagesPage'));
 const ManageUsersPage = lazy(() => import('./pages/ManageUsersPage'));
 const ManageBookingsPage = lazy(() => import('./pages/ManageBookingsPage'));
@@ -72,6 +76,7 @@ export default function App() {
               <Route path="/packages/:id" element={<PackageDetailsPage />} />
               <Route path="/trip-finder" element={<RecommendationsPage />} />
               <Route path="/recommendations" element={<RecommendationsPage />} />
+              <Route path="/trips/share/:shareToken" element={<SharedItineraryPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
 
@@ -90,6 +95,7 @@ export default function App() {
 
               {/* Traveler Protected Routes */}
               <Route path="/dashboard" element={<UserRoute><DashboardPage /></UserRoute>} />
+              <Route path="/trip-planner" element={<UserRoute><TripPlannerPage /></UserRoute>} />
               <Route path="/wishlist" element={<UserRoute><FavoritesPage /></UserRoute>} />
               <Route path="/favorites" element={<UserRoute><FavoritesPage /></UserRoute>} />
               <Route path="/bookings" element={<UserRoute><BookingPage /></UserRoute>} />
@@ -104,6 +110,7 @@ export default function App() {
               <Route path="/contributor/packages" element={<ContributorRoute><ContributorPackagesPage /></ContributorRoute>} />
               <Route path="/contributor/packages/add" element={<ContributorRoute><PackageFormPage mode="CONTRIBUTOR" /></ContributorRoute>} />
               <Route path="/contributor/packages/edit/:id" element={<ContributorRoute><PackageFormPage mode="CONTRIBUTOR" /></ContributorRoute>} />
+              <Route path="/contributor/videos" element={<ContributorRoute><ContributorVideosPage /></ContributorRoute>} />
               <Route path="/contributor/approvals/:status" element={<ContributorRoute><ContributorDestinationsPage approvalsView /></ContributorRoute>} />
               <Route path="/contributor/profile" element={<ContributorRoute><ProfilePage mode="CONTRIBUTOR" /></ContributorRoute>} />
 
@@ -120,6 +127,7 @@ export default function App() {
               <Route path="/admin/packages/add" element={<AdminRoute><PackageFormPage mode="ADMIN" /></AdminRoute>} />
               <Route path="/admin/packages/edit/:id" element={<AdminRoute><PackageFormPage mode="ADMIN" /></AdminRoute>} />
               <Route path="/admin/approvals/packages" element={<AdminRoute><AdminApprovalsPage type="PACKAGES" /></AdminRoute>} />
+              <Route path="/admin/approvals/videos" element={<AdminRoute><AdminVideoModerationPage /></AdminRoute>} />
               <Route path="/admin/bookings" element={<AdminRoute><ManageBookingsPage /></AdminRoute>} />
               <Route path="/admin/payments" element={<AdminRoute><AdminPaymentsPage /></AdminRoute>} />
               <Route path="/admin/refunds" element={<AdminRoute><AdminRefundsPage /></AdminRoute>} />

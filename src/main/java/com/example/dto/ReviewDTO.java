@@ -1,6 +1,7 @@
 package com.example.dto;
 
 import java.sql.Timestamp;
+import java.util.List;
 
 public class ReviewDTO {
 
@@ -22,6 +23,7 @@ public class ReviewDTO {
     private Boolean reported;
     private Integer reportCount;
     private String reportReason;
+    private List<ReviewImageDTO> images;
     private Timestamp createdAt;
     private Timestamp updatedAt;
 
@@ -189,6 +191,14 @@ public class ReviewDTO {
 
     public void setReportReason(String reportReason) {
         this.reportReason = reportReason;
+    }
+
+    public List<ReviewImageDTO> getImages() {
+        return images;
+    }
+
+    public void setImages(List<ReviewImageDTO> images) {
+        this.images = images;
     }
 
     public Timestamp getCreatedAt() {

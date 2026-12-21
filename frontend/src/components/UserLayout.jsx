@@ -100,6 +100,11 @@ export default function UserLayout({
           <span>Trip Finder</span>
         </NavLink>
 
+        <NavLink to="/trip-planner" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-route" />
+          <span>Trip Planner</span>
+        </NavLink>
+
         <NavLink to="/wishlist" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-heart" />
           <span>Wishlist</span>

@@ -12,8 +12,11 @@ function escapeHtml(text) {
 export default function DestinationMap({
   destinations = [],
   origin = null,
+  routes = [],
+  selectedRouteIndex = 0,
   height = 360,
   onSelectDestination,
+  onSelectRoute,
 }) {
   const containerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -34,14 +37,42 @@ export default function DestinationMap({
 
     const map = mapInstanceRef.current;
 
-    // Clear existing marker layers before re-rendering
+    // Clear existing markers & route polylines before re-rendering
     map.eachLayer((layer) => {
-      if (layer instanceof L.Marker || layer instanceof L.CircleMarker) {
+      if (layer instanceof L.Marker || layer instanceof L.CircleMarker || layer instanceof L.Polyline) {
         map.removeLayer(layer);
       }
     });
 
     const bounds = [];
+
+    // Draw inactive route alternatives first so the active route renders on top
+    if (Array.isArray(routes) && routes.length > 0) {
+      const renderOrder = routes
+        .map((r, idx) => ({ route: r, idx }))
+        .sort((a, b) => (a.idx === selectedRouteIndex ? 1 : b.idx === selectedRouteIndex ? -1 : 0));
+
+      renderOrder.forEach(({ route, idx }) => {
+        if (!Array.isArray(route?.geometry) || route.geometry.length < 2) return;
+        const isActive = idx === selectedRouteIndex;
+        const line = L.polyline(route.geometry, {
+          color: isActive ? '#2563eb' : '#64748b',
+          weight: isActive ? 5 : 4,
+          opacity: isActive ? 0.92 : 0.55,
+          dashArray: isActive ? null : '8 6',
+        }).addTo(map);
+
+        if (!isActive && onSelectRoute) {
+          line.on('click', () => onSelectRoute(idx));
+        }
+
+        if (isActive) {
+          route.geometry.forEach((pt) => {
+            if (Array.isArray(pt) && pt.length >= 2) bounds.push([pt[0], pt[1]]);
+          });
+        }
+      });
+    }
 
     if (origin && origin.latitude != null && origin.longitude != null) {
       const originIcon = L.divIcon({
@@ -52,7 +83,7 @@ export default function DestinationMap({
       });
       L.marker([origin.latitude, origin.longitude], { icon: originIcon })
         .addTo(map)
-        .bindPopup(`<strong>${escapeHtml(origin.label || 'Your Location')}</strong>`);
+        .bindPopup(`<strong>${escapeHtml(origin.label || 'Your Start Location')}</strong>`);
       bounds.push([origin.latitude, origin.longitude]);
     }
 
@@ -115,7 +146,7 @@ export default function DestinationMap({
     return () => {
       clearTimeout(resizeTimer);
     };
-  }, [destinations, origin, onSelectDestination]);
+  }, [destinations, origin, routes, selectedRouteIndex, onSelectDestination, onSelectRoute]);
 
   useEffect(() => {
     return () => {

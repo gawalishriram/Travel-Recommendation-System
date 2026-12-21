@@ -97,6 +97,14 @@ export default function PublicNavbar() {
                   Trip Finder
                 </NavLink>
                 <NavLink
+                  to="/trip-planner"
+                  className={({ isActive }) =>
+                    `px-3 py-2 rounded-pill small fw-semibold ${isActive ? 'bg-primary-subtle text-primary' : 'text-dark'}`
+                  }
+                >
+                  Trip Planner
+                </NavLink>
+                <NavLink
                   to="/wishlist"
                   className={({ isActive }) =>
                     `px-3 py-2 rounded-pill small fw-semibold ${isActive ? 'bg-primary-subtle text-primary' : 'text-dark'}`
@@ -235,6 +243,9 @@ export default function PublicNavbar() {
               <>
                 <Link to="/trip-finder" onClick={closeMenu} className="btn btn-light text-start fw-semibold rounded-3">
                   Trip Finder
+                </Link>
+                <Link to="/trip-planner" onClick={closeMenu} className="btn btn-light text-start fw-semibold rounded-3">
+                  Trip Planner
                 </Link>
                 <Link to="/wishlist" onClick={closeMenu} className="btn btn-light text-start fw-semibold rounded-3">
                   Wishlist

@@ -3,7 +3,12 @@ package com.example.service;
 import java.math.BigDecimal;
 
 import org.json.JSONObject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 import com.example.exception.BadRequestException;
@@ -15,17 +20,30 @@ import com.razorpay.Utils;
 @Component
 public class RazorpayGateway {
 
+    private static final Logger log = LoggerFactory.getLogger(RazorpayGateway.class);
+
     private final String keyId;
     private final String keySecret;
     private final String webhookSecret;
 
+    public RazorpayGateway(String keyId, String keySecret, String webhookSecret) {
+        this(keyId, keySecret, webhookSecret, null);
+    }
+
+    @Autowired
     public RazorpayGateway(
             @Value("${razorpay.key-id:}") String keyId,
             @Value("${razorpay.key-secret:}") String keySecret,
-            @Value("${razorpay.webhook-secret:}") String webhookSecret) {
+            @Value("${razorpay.webhook-secret:}") String webhookSecret,
+            Environment environment) {
         this.keyId = keyId != null ? keyId.trim() : "";
         this.keySecret = keySecret != null ? keySecret.trim() : "";
         this.webhookSecret = webhookSecret != null ? webhookSecret.trim() : "";
+
+        boolean isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
+        if (isProd && !isConfigured()) {
+            log.warn("Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured in production; payment endpoints will fail safely until configured.");
+        }
     }
 
     public boolean isConfigured() {
@@ -59,6 +77,11 @@ public class RazorpayGateway {
     public boolean verifyPaymentSignature(String orderId, String paymentId, String signature) {
         if (!isConfigured()) {
             throw new BadRequestException("Razorpay key secret is not configured on the server.");
+        }
+        if (orderId == null || orderId.isBlank()
+                || paymentId == null || paymentId.isBlank()
+                || signature == null || signature.isBlank()) {
+            return false;
         }
         try {
             JSONObject attributes = new JSONObject();

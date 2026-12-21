@@ -127,4 +127,10 @@ export const adminService = {
       token,
       body: { status },
     }),
+
+  getModerationLogs: (entityType = 'ALL', page = 0, size = 20, token) =>
+    apiRequest(
+      `/admin/moderation-logs?entityType=${encodeURIComponent(entityType)}&page=${page}&size=${size}`,
+      { token }
+    ),
 };

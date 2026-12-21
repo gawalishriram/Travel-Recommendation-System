@@ -1,5 +1,6 @@
 package com.example.controller;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.example.dto.ReviewDTO;
 import com.example.dto.ReviewRequest;
@@ -34,6 +36,48 @@ public class ReviewController {
             @PathVariable Integer id,
             @RequestParam(required = false, defaultValue = "recent") String sortBy) {
         return ResponseEntity.ok(reviewService.getReviewsForDestination(id, sortBy));
+    }
+
+    @GetMapping("/destinations/{id}/reviews/page")
+    public ResponseEntity<Map<String, Object>> getReviewsPage(
+            @PathVariable Integer id,
+            @RequestParam(required = false, defaultValue = "recent") String sortBy,
+            @RequestParam(required = false, defaultValue = "0") int page,
+            @RequestParam(required = false, defaultValue = "6") int size) {
+        return ResponseEntity.ok(reviewService.getReviewsForDestinationPage(id, sortBy, page, size));
+    }
+
+    @PostMapping("/reviews/{reviewId}/images")
+    public ResponseEntity<?> uploadReviewImages(
+            @PathVariable Integer reviewId,
+            @RequestParam("files") List<MultipartFile> files,
+            Authentication authentication) throws IOException {
+        ReviewDTO updated = reviewService.addReviewImages(extractUserId(authentication), reviewId, files);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Review photos uploaded.",
+                "review", updated
+        ));
+    }
+
+    @DeleteMapping("/reviews/{reviewId}/images/{imageId}")
+    public ResponseEntity<?> deleteReviewImage(
+            @PathVariable Integer reviewId,
+            @PathVariable Integer imageId,
+            Authentication authentication) {
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        reviewService.deleteReviewImage(reviewId, imageId, extractUserId(authentication), isAdmin);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Review photo removed."));
+    }
+
+    @DeleteMapping("/admin/reviews/{reviewId}/images/{imageId}")
+    public ResponseEntity<?> deleteReviewImageAdmin(
+            @PathVariable Integer reviewId,
+            @PathVariable Integer imageId,
+            Authentication authentication) {
+        reviewService.deleteReviewImage(reviewId, imageId, extractUserId(authentication), true);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Review photo removed by admin."));
     }
 
     @GetMapping("/destinations/{id}/reviews/summary")

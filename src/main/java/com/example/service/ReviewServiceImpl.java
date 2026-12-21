@@ -1,14 +1,22 @@
 package com.example.service;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.example.dto.ReviewDTO;
+import com.example.dto.ReviewImageDTO;
+import com.example.dto.ReviewImageRequest;
 import com.example.dto.ReviewRequest;
 import com.example.enums.BookingStatus;
 import com.example.enums.NotificationType;
@@ -23,11 +31,13 @@ import com.example.model.Booking;
 import com.example.model.Destination;
 import com.example.model.Review;
 import com.example.model.ReviewHelpfulVote;
+import com.example.model.ReviewImage;
 import com.example.model.ReviewReport;
 import com.example.model.User;
 import com.example.repository.BookingRepository;
 import com.example.repository.DestinationRepository;
 import com.example.repository.ReviewHelpfulVoteRepository;
+import com.example.repository.ReviewImageRepository;
 import com.example.repository.ReviewReportRepository;
 import com.example.repository.ReviewRepository;
 import com.example.repository.UserRepository;
@@ -35,29 +45,40 @@ import com.example.repository.UserRepository;
 @Service
 public class ReviewServiceImpl implements ReviewService {
 
+    private static final int MAX_IMAGES_PER_REVIEW = 5;
+
     private final ReviewRepository reviewRepository;
+    private final ReviewImageRepository reviewImageRepository;
     private final ReviewHelpfulVoteRepository helpfulVoteRepository;
     private final ReviewReportRepository reviewReportRepository;
     private final UserRepository userRepository;
     private final DestinationRepository destinationRepository;
     private final BookingRepository bookingRepository;
     private final NotificationService notificationService;
+    private final MediaStorageService mediaStorageService;
+    private final ModerationAuditService moderationAuditService;
 
     public ReviewServiceImpl(
             ReviewRepository reviewRepository,
+            ReviewImageRepository reviewImageRepository,
             ReviewHelpfulVoteRepository helpfulVoteRepository,
             ReviewReportRepository reviewReportRepository,
             UserRepository userRepository,
             DestinationRepository destinationRepository,
             BookingRepository bookingRepository,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            MediaStorageService mediaStorageService,
+            ModerationAuditService moderationAuditService) {
         this.reviewRepository = reviewRepository;
+        this.reviewImageRepository = reviewImageRepository;
         this.helpfulVoteRepository = helpfulVoteRepository;
         this.reviewReportRepository = reviewReportRepository;
         this.userRepository = userRepository;
         this.destinationRepository = destinationRepository;
         this.bookingRepository = bookingRepository;
         this.notificationService = notificationService;
+        this.mediaStorageService = mediaStorageService;
+        this.moderationAuditService = moderationAuditService;
     }
 
     @Override
@@ -107,6 +128,7 @@ public class ReviewServiceImpl implements ReviewService {
         applyReviewFields(review, request);
 
         review = reviewRepository.save(review);
+        syncReviewImagesIfProvided(review, request);
         recomputeDestinationRating(destination);
         return toDTO(review);
     }
@@ -123,6 +145,7 @@ public class ReviewServiceImpl implements ReviewService {
         Review review = existing.get(0);
         applyReviewFields(review, request);
         review = reviewRepository.save(review);
+        syncReviewImagesIfProvided(review, request);
         recomputeDestinationRating(review.getDestination());
         return toDTO(review);
     }
@@ -138,6 +161,7 @@ public class ReviewServiceImpl implements ReviewService {
         }
         applyReviewFields(review, request);
         review = reviewRepository.save(review);
+        syncReviewImagesIfProvided(review, request);
         recomputeDestinationRating(review.getDestination());
         return toDTO(review);
     }
@@ -173,6 +197,7 @@ public class ReviewServiceImpl implements ReviewService {
         applyReviewFields(review, request);
 
         review = reviewRepository.save(review);
+        syncReviewImagesIfProvided(review, request);
         recomputeDestinationRating(booking.getDestination());
         return toDTO(review);
     }
@@ -196,7 +221,93 @@ public class ReviewServiceImpl implements ReviewService {
             case "helpful" -> reviewRepository.findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(destinationId);
             default -> reviewRepository.findByDestination_DestinationIdOrderByCreatedAtDesc(destinationId);
         };
-        return list.stream().map(this::toDTO).toList();
+        return toDTOList(list);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getReviewsForDestinationPage(Integer destinationId, String sortBy, int page, int size) {
+        if (!destinationRepository.existsById(destinationId)) {
+            throw new DestinationNotFoundException("Destination not found with id: " + destinationId);
+        }
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(20, Math.max(1, size));
+        PageRequest pageable = PageRequest.of(safePage, safeSize);
+        String sort = sortBy != null ? sortBy.trim().toLowerCase() : "recent";
+        Page<Review> reviewPage = switch (sort) {
+            case "highest", "rating_desc" -> reviewRepository.findByDestination_DestinationIdOrderByRatingDescCreatedAtDesc(destinationId, pageable);
+            case "lowest", "rating_asc" -> reviewRepository.findByDestination_DestinationIdOrderByRatingAscCreatedAtDesc(destinationId, pageable);
+            case "helpful" -> reviewRepository.findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(destinationId, pageable);
+            default -> reviewRepository.findByDestination_DestinationIdOrderByCreatedAtDesc(destinationId, pageable);
+        };
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("content", toDTOList(reviewPage.getContent()));
+        resp.put("page", reviewPage.getNumber());
+        resp.put("size", reviewPage.getSize());
+        resp.put("totalElements", reviewPage.getTotalElements());
+        resp.put("totalPages", reviewPage.getTotalPages());
+        resp.put("last", reviewPage.isLast());
+        return resp;
+    }
+
+    @Override
+    @Transactional
+    public ReviewDTO addReviewImages(Integer userId, Integer reviewId, List<MultipartFile> files) throws IOException {
+        if (files == null || files.isEmpty()) {
+            throw new BadRequestException("At least one image file is required.");
+        }
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (!review.getUser().getUserId().equals(userId)) {
+            throw new ForbiddenException("You can only upload photographs to your own review.");
+        }
+        long existingCount = reviewImageRepository.countByReview_ReviewId(reviewId);
+        if (existingCount + files.size() > MAX_IMAGES_PER_REVIEW) {
+            throw new BadRequestException("You can attach at most " + MAX_IMAGES_PER_REVIEW + " photos per review.");
+        }
+
+        int order = (int) existingCount;
+        for (MultipartFile file : files) {
+            MediaStorageService.StoredMedia stored = mediaStorageService.storeLocalMedia("review_image", file, true, false, false);
+            ReviewImage img = new ReviewImage();
+            img.setReview(review);
+            img.setImageUrl(stored.url());
+            img.setStorageKey(stored.storageKey());
+            img.setStorageProvider(stored.storageProvider());
+            img.setFileName(stored.fileName());
+            img.setContentType(stored.contentType());
+            img.setFileSize(stored.fileSize());
+            img.setDisplayOrder(order++);
+            reviewImageRepository.save(img);
+        }
+        return toDTO(review);
+    }
+
+    @Override
+    @Transactional
+    public void deleteReviewImage(Integer reviewId, Integer imageId, Integer actorId, boolean isAdmin) {
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (!isAdmin && !review.getUser().getUserId().equals(actorId)) {
+            throw new ForbiddenException("You can only remove photos from your own review.");
+        }
+        ReviewImage img = reviewImageRepository.findById(imageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review image not found"));
+        if (!img.getReview().getReviewId().equals(reviewId)) {
+            throw new BadRequestException("Image does not belong to this review.");
+        }
+        mediaStorageService.deleteLocalMediaIfManaged(img.getImageUrl());
+        reviewImageRepository.delete(img);
+        if (isAdmin) {
+            moderationAuditService.record(
+                    actorId,
+                    "REVIEW_IMAGE",
+                    imageId,
+                    "REMOVED",
+                    "Removed by administrator",
+                    "Review ID " + reviewId + " on destination '" + review.getDestination().getName() + "'"
+            );
+        }
     }
 
     @Override
@@ -323,28 +434,25 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(readOnly = true)
     public List<ReviewDTO> getRecentPublicReviews() {
-        return reviewRepository.findTop10ByOrderByCreatedAtDesc()
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        return toDTOList(reviewRepository.findTop10ByOrderByCreatedAtDesc());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ReviewDTO> getMyReviews(Integer userId) {
-        return reviewRepository.findByUser_UserIdOrderByCreatedAtDesc(userId)
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        return toDTOList(reviewRepository.findByUser_UserIdOrderByCreatedAtDesc(userId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReviewDTO> getRecentReviewsForContributor(Integer contributorUserId) {
+        return toDTOList(reviewRepository.findTop10ByDestination_CreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ReviewDTO> getAllReviewsAdmin() {
-        return reviewRepository.findAllByOrderByCreatedAtDesc()
-                .stream()
-                .map(this::toDTO)
-                .toList();
+        return toDTOList(reviewRepository.findAllByOrderByCreatedAtDesc());
     }
 
     @Override
@@ -367,11 +475,27 @@ public class ReviewServiceImpl implements ReviewService {
         if (!isAdmin && !review.getUser().getUserId().equals(actorId)) {
             throw new ForbiddenException("You can only delete your own review.");
         }
+        String destName = review.getDestination().getName();
         deleteReviewInternal(review);
+        if (isAdmin) {
+            moderationAuditService.record(
+                    actorId,
+                    "REVIEW",
+                    reviewId,
+                    "DELETED",
+                    "Removed by administrator",
+                    "Deleted review on destination '" + destName + "'"
+            );
+        }
     }
 
     private void deleteReviewInternal(Review review) {
         Destination destination = review.getDestination();
+        List<ReviewImage> imgs = reviewImageRepository.findByReview_ReviewIdOrderByDisplayOrderAscImageIdAsc(review.getReviewId());
+        for (ReviewImage img : imgs) {
+            mediaStorageService.deleteLocalMediaIfManaged(img.getImageUrl());
+        }
+        reviewImageRepository.deleteByReview_ReviewId(review.getReviewId());
         helpfulVoteRepository.deleteByReview_ReviewId(review.getReviewId());
         reviewReportRepository.deleteByReview_ReviewId(review.getReviewId());
         reviewRepository.delete(review);
@@ -379,20 +503,57 @@ public class ReviewServiceImpl implements ReviewService {
         recomputeDestinationRating(destination);
     }
 
+    private void syncReviewImagesIfProvided(Review review, ReviewRequest req) {
+        if (req == null || req.getImages() == null) {
+            return;
+        }
+        if (req.getImages().size() > MAX_IMAGES_PER_REVIEW) {
+            throw new BadRequestException("You can attach at most " + MAX_IMAGES_PER_REVIEW + " photos per review.");
+        }
+        List<ReviewImage> previous = reviewImageRepository.findByReview_ReviewIdOrderByDisplayOrderAscImageIdAsc(review.getReviewId());
+        java.util.Set<String> keptUrls = req.getImages().stream()
+                .map(ReviewImageRequest::imageUrl)
+                .filter(u -> u != null && !u.isBlank())
+                .map(String::trim)
+                .collect(Collectors.toSet());
+        for (ReviewImage old : previous) {
+            if (!keptUrls.contains(old.getImageUrl())) {
+                mediaStorageService.deleteLocalMediaIfManaged(old.getImageUrl());
+            }
+        }
+        reviewImageRepository.deleteByReview_ReviewId(review.getReviewId());
+        reviewImageRepository.flush();
+
+        int order = 0;
+        for (ReviewImageRequest imgReq : req.getImages()) {
+            String validUrl = mediaStorageService.validateSafeMediaUrl(imgReq.imageUrl());
+            ReviewImage img = new ReviewImage();
+            img.setReview(review);
+            img.setImageUrl(validUrl);
+            img.setStorageKey(imgReq.storageKey());
+            img.setStorageProvider(imgReq.storageProvider() != null && !imgReq.storageProvider().isBlank()
+                    ? imgReq.storageProvider().trim().toUpperCase()
+                    : "LOCAL");
+            img.setFileName(imgReq.fileName());
+            img.setContentType(imgReq.contentType());
+            img.setFileSize(imgReq.fileSize());
+            img.setDisplayOrder(imgReq.displayOrder() != null ? imgReq.displayOrder() : order);
+            order++;
+            reviewImageRepository.save(img);
+        }
+    }
+
     private void applyReviewFields(Review review, ReviewRequest req) {
         review.setRating(req.getRating());
-        review.setComment(req.getComment() != null ? req.getComment().trim() : null);
+        review.setComment(sanitizePlainText(req.getComment()));
         review.setRecommended(req.getRecommended() != null ? req.getRecommended() : Boolean.TRUE);
-        review.setRecommendationReason(
-                req.getRecommendationReason() != null && !req.getRecommendationReason().isBlank()
-                        ? req.getRecommendationReason().trim()
-                        : null
-        );
-        review.setAspectNotes(
-                req.getAspectNotes() != null && !req.getAspectNotes().isBlank()
-                        ? req.getAspectNotes().trim()
-                        : null
-        );
+        review.setRecommendationReason(sanitizePlainText(req.getRecommendationReason()));
+        review.setAspectNotes(sanitizePlainText(req.getAspectNotes()));
+    }
+
+    private String sanitizePlainText(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        return raw.replaceAll("[\\p{Cntrl}&&[^\r\n\t]]", "").trim();
     }
 
     private void validateRating(Integer rating) {
@@ -407,7 +568,47 @@ public class ReviewServiceImpl implements ReviewService {
         destinationRepository.save(destination);
     }
 
+    private List<ReviewDTO> toDTOList(List<Review> reviews) {
+        if (reviews == null || reviews.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> ids = reviews.stream().map(Review::getReviewId).toList();
+        Map<Integer, List<ReviewImageDTO>> imagesByReviewId = reviewImageRepository
+                .findByReview_ReviewIdInOrderByDisplayOrderAscImageIdAsc(ids)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        img -> img.getReview().getReviewId(),
+                        Collectors.mapping(this::toImageDTO, Collectors.toList())
+                ));
+        List<ReviewDTO> result = new ArrayList<>(reviews.size());
+        for (Review r : reviews) {
+            result.add(toDTOWithImages(r, imagesByReviewId.getOrDefault(r.getReviewId(), List.of())));
+        }
+        return result;
+    }
+
     private ReviewDTO toDTO(Review review) {
+        List<ReviewImageDTO> imgs = reviewImageRepository
+                .findByReview_ReviewIdOrderByDisplayOrderAscImageIdAsc(review.getReviewId())
+                .stream()
+                .map(this::toImageDTO)
+                .toList();
+        return toDTOWithImages(review, imgs);
+    }
+
+    private ReviewImageDTO toImageDTO(ReviewImage img) {
+        return new ReviewImageDTO(
+                img.getImageId(),
+                img.getImageUrl(),
+                img.getStorageProvider(),
+                img.getFileName(),
+                img.getContentType(),
+                img.getFileSize(),
+                img.getDisplayOrder()
+        );
+    }
+
+    private ReviewDTO toDTOWithImages(Review review, List<ReviewImageDTO> images) {
         ReviewDTO dto = new ReviewDTO(
                 review.getReviewId(),
                 review.getUser().getUserId(),
@@ -427,6 +628,7 @@ public class ReviewServiceImpl implements ReviewService {
         dto.setReported(review.getReported());
         dto.setReportCount(review.getReportCount());
         dto.setReportReason(review.getReportReason());
+        dto.setImages(images != null ? images : List.of());
         if (review.getTravelPackage() != null) {
             dto.setPackageId(review.getTravelPackage().getPackageId());
             dto.setPackageName(review.getTravelPackage().getName());

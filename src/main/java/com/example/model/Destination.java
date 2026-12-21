@@ -111,6 +111,21 @@ public class Destination {
     @Column(name = "best_time_to_visit", length = 120)
     private String bestTimeToVisit;
 
+    @Column(name = "entry_fee", length = 200)
+    private String entryFee;
+
+    @Column(name = "opening_hours", length = 200)
+    private String openingHours;
+
+    @Column(name = "transportation_info", columnDefinition = "TEXT")
+    private String transportationInfo;
+
+    @Column(name = "parking_info", columnDefinition = "TEXT")
+    private String parkingInfo;
+
+    @Column(name = "accessibility_info", columnDefinition = "TEXT")
+    private String accessibilityInfo;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_status", length = 20)
     private ApprovalStatus approvalStatus = ApprovalStatus.APPROVED;
@@ -464,5 +479,45 @@ public class Destination {
 
     public void setImages(List<DestinationImage> images) {
         this.images = images;
+    }
+
+    public String getEntryFee() {
+        return entryFee;
+    }
+
+    public void setEntryFee(String entryFee) {
+        this.entryFee = entryFee;
+    }
+
+    public String getOpeningHours() {
+        return openingHours;
+    }
+
+    public void setOpeningHours(String openingHours) {
+        this.openingHours = openingHours;
+    }
+
+    public String getTransportationInfo() {
+        return transportationInfo;
+    }
+
+    public void setTransportationInfo(String transportationInfo) {
+        this.transportationInfo = transportationInfo;
+    }
+
+    public String getParkingInfo() {
+        return parkingInfo;
+    }
+
+    public void setParkingInfo(String parkingInfo) {
+        this.parkingInfo = parkingInfo;
+    }
+
+    public String getAccessibilityInfo() {
+        return accessibilityInfo;
+    }
+
+    public void setAccessibilityInfo(String accessibilityInfo) {
+        this.accessibilityInfo = accessibilityInfo;
     }
 }

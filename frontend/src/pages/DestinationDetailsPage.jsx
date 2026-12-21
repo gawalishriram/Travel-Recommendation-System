@@ -3,13 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../services/api';
 import { bookingService } from '../services/bookingService';
 import { destinationService } from '../services/destinationService';
+import { mediaService } from '../services/mediaService';
 import { packageService } from '../services/packageService';
 import { reviewService } from '../services/reviewService';
+import { videoService } from '../services/videoService';
 import { wishlistService } from '../services/wishlistService';
+import { optimizeImageFiles } from '../utils/imageUtils';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import AlertBanner from '../components/AlertBanner';
 import DestinationMap from '../components/DestinationMap';
+import DirectionsPanel from '../components/DirectionsPanel';
 import TravelerAdaptiveShell from '../components/TravelerAdaptiveShell';
 
 const STAR_LABELS = {
@@ -50,10 +54,19 @@ export default function DestinationDetailsPage() {
   const [reviews, setReviews] = useState([]);
   const [reviewSummary, setReviewSummary] = useState(null);
   const [reviewSort, setReviewSort] = useState('recent');
+  const [reviewPage, setReviewPage] = useState(0);
+  const [reviewHasMore, setReviewHasMore] = useState(false);
+  const [loadingMoreReviews, setLoadingMoreReviews] = useState(false);
+  const [videos, setVideos] = useState([]);
+  const [activeVideo, setActiveVideo] = useState(null);
+  const [weather, setWeather] = useState(null);
   const [related, setRelated] = useState([]);
   const [isFavorite, setIsFavorite] = useState(false);
   const [eligibleBooking, setEligibleBooking] = useState(null);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [routeOrigin, setRouteOrigin] = useState(null);
+  const [routeOptions, setRouteOptions] = useState([]);
+  const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -67,6 +80,9 @@ export default function DestinationDetailsPage() {
   const [comment, setComment] = useState('');
   const [aspects, setAspects] = useState(EMPTY_ASPECTS);
   const [showAspects, setShowAspects] = useState(false);
+  const [reviewPhotos, setReviewPhotos] = useState([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [lightboxState, setLightboxState] = useState(null);
   const [submittingReview, setSubmittingReview] = useState(false);
 
   // Report modal state
@@ -74,33 +90,51 @@ export default function DestinationDetailsPage() {
   const [reportReason, setReportReason] = useState('Inappropriate or misleading content');
   const [reporting, setReporting] = useState(false);
 
-  const loadReviewsAndSummary = useCallback(async (sortMode = reviewSort) => {
-    const [revData, sumData] = await Promise.all([
-      reviewService.getForDestination(id, sortMode).catch(() => []),
+  const loadReviewsAndSummary = useCallback(async (sortMode = reviewSort, pageNum = 0, append = false) => {
+    const [revPageData, sumData] = await Promise.all([
+      reviewService.getPageForDestination(id, sortMode, pageNum, 6).catch(() => null),
       reviewService.getSummaryForDestination(id).catch(() => null),
     ]);
-    setReviews(Array.isArray(revData) ? revData : []);
+    const list = Array.isArray(revPageData?.content) ? revPageData.content : [];
+    setReviews((prev) => (append ? [...prev, ...list] : list));
+    setReviewPage(pageNum);
+    setReviewHasMore(Boolean(revPageData && revPageData.last === false));
     setReviewSummary(sumData);
   }, [id, reviewSort]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setNotFound(false);
+    setRouteOrigin(null);
+    setRouteOptions([]);
+    setSelectedRouteIndex(0);
+    setActiveVideo(null);
+    setWeather(null);
     try {
-      const [destData, pkgData, revData, sumData, similarData] = await Promise.all([
+      const [destData, pkgData, revPageData, sumData, videoData, similarData] = await Promise.all([
         destinationService.getById(id, user?.token),
         packageService.getByDestination(id).catch(() => []),
-        reviewService.getForDestination(id, reviewSort).catch(() => []),
+        reviewService.getPageForDestination(id, reviewSort, 0, 6).catch(() => null),
         reviewService.getSummaryForDestination(id).catch(() => null),
+        videoService.getPublicForDestination(id).catch(() => []),
         destinationService.getSimilar(id).catch(() => []),
       ]);
 
       setDestination(destData);
       setActiveImgIdx(0);
       setPackages(Array.isArray(pkgData) ? pkgData : []);
-      setReviews(Array.isArray(revData) ? revData : []);
+      setReviews(Array.isArray(revPageData?.content) ? revPageData.content : []);
+      setReviewPage(0);
+      setReviewHasMore(Boolean(revPageData && revPageData.last === false));
       setReviewSummary(sumData);
+      setVideos(Array.isArray(videoData) ? videoData : []);
       setRelated(Array.isArray(similarData) ? similarData : []);
+
+      if (destData?.latitude != null && destData?.longitude != null) {
+        destinationService.getWeather(destData.latitude, destData.longitude)
+          .then((w) => setWeather(w))
+          .catch(() => setWeather({ available: false }));
+      }
 
       if (isUserAuthenticated && user?.token) {
         destinationService.recordView(id, user.token).catch(() => {});
@@ -133,7 +167,17 @@ export default function DestinationDetailsPage() {
 
   const handleSortChange = async (nextSort) => {
     setReviewSort(nextSort);
-    await loadReviewsAndSummary(nextSort);
+    await loadReviewsAndSummary(nextSort, 0, false);
+  };
+
+  const handleLoadMoreReviews = async () => {
+    if (loadingMoreReviews || !reviewHasMore) return;
+    setLoadingMoreReviews(true);
+    try {
+      await loadReviewsAndSummary(reviewSort, reviewPage + 1, true);
+    } finally {
+      setLoadingMoreReviews(false);
+    }
   };
 
   const myReview = useMemo(() => {
@@ -180,6 +224,17 @@ export default function DestinationDetailsPage() {
     const parsed = parseAspects(rev.aspectNotes);
     setAspects(parsed ? { ...EMPTY_ASPECTS, ...parsed } : EMPTY_ASPECTS);
     setShowAspects(Boolean(parsed));
+    setReviewPhotos(
+      Array.isArray(rev.images)
+        ? rev.images.map((img) => ({
+            imageUrl: img.imageUrl,
+            storageProvider: img.storageProvider || 'LOCAL',
+            fileName: img.fileName || '',
+            contentType: img.contentType || '',
+            fileSize: img.fileSize || 0,
+          }))
+        : []
+    );
   };
 
   const resetReviewForm = () => {
@@ -190,6 +245,44 @@ export default function DestinationDetailsPage() {
     setComment('');
     setAspects(EMPTY_ASPECTS);
     setShowAspects(false);
+    setReviewPhotos([]);
+  };
+
+  const handleReviewPhotosUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remaining = 5 - reviewPhotos.length;
+    if (remaining <= 0) {
+      showToast('Maximum 5 photos allowed per review.', 'warning');
+      return;
+    }
+
+    setUploadingPhotos(true);
+    setAlert(null);
+    try {
+      const selected = files.slice(0, remaining);
+      const optimized = await optimizeImageFiles(selected);
+      const uploaded = [];
+      for (const file of optimized) {
+        const res = await mediaService.uploadFile(file, 'review_image', user.token);
+        uploaded.push({
+          imageUrl: res.url,
+          storageKey: res.storageKey || null,
+          storageProvider: res.storageProvider || 'LOCAL',
+          fileName: res.fileName || file.name,
+          contentType: res.contentType || file.type,
+          fileSize: res.fileSize || file.size,
+        });
+      }
+      setReviewPhotos((prev) => [...prev, ...uploaded].slice(0, 5));
+      showToast(`${uploaded.length} review photo(s) attached.`, 'success');
+    } catch (err) {
+      setAlert({ type: 'danger', text: err.message || 'Could not upload review photos.' });
+    } finally {
+      setUploadingPhotos(false);
+    }
   };
 
   const handleReviewSubmit = async (e) => {
@@ -211,6 +304,15 @@ export default function DestinationDetailsPage() {
       recommendationReason: recommendationReason.trim() || null,
       aspectNotes: Object.keys(filledAspects).length > 0 ? JSON.stringify(filledAspects) : null,
       bookingId: !editingReviewId && eligibleBooking ? eligibleBooking.bookingId : null,
+      images: reviewPhotos.map((p, idx) => ({
+        imageUrl: p.imageUrl,
+        storageKey: p.storageKey || null,
+        storageProvider: p.storageProvider || 'LOCAL',
+        fileName: p.fileName || null,
+        contentType: p.contentType || null,
+        fileSize: p.fileSize || null,
+        displayOrder: idx,
+      })),
     };
 
     try {
@@ -508,6 +610,68 @@ export default function DestinationDetailsPage() {
                     </div>
                   </div>
                 )}
+
+                {/* PRACTICAL VISITOR INFORMATION & WEATHER */}
+                <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm mt-4">
+                  <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h5 className="fw-bold mb-0">
+                      <i className="fa-solid fa-circle-info text-primary me-2" />
+                      Practical Visitor Details
+                    </h5>
+                    {weather?.available ? (
+                      <span className="badge bg-info-subtle text-info-emphasis rounded-pill px-3 py-2">
+                        <i className="fa-solid fa-cloud-sun me-1" />
+                        {Math.round(weather.temperatureC)}°C · {weather.condition} · Humidity {weather.humidityPercent}%
+                      </span>
+                    ) : (
+                      <span className="badge bg-light text-muted border rounded-pill px-3 py-2">
+                        Weather: Not provided
+                      </span>
+                    )}
+                  </div>
+                  <div className="row g-3 small">
+                    <div className="col-sm-6">
+                      <div className="p-3 rounded-3 bg-light h-100">
+                        <div className="fw-bold text-dark mb-1">
+                          <i className="fa-solid fa-ticket text-primary me-1" /> Entry Fee
+                        </div>
+                        <div className="text-secondary text-break">{destination.entryFee || 'Not provided'}</div>
+                      </div>
+                    </div>
+                    <div className="col-sm-6">
+                      <div className="p-3 rounded-3 bg-light h-100">
+                        <div className="fw-bold text-dark mb-1">
+                          <i className="fa-regular fa-clock text-primary me-1" /> Opening Hours
+                        </div>
+                        <div className="text-secondary text-break">{destination.openingHours || 'Not provided'}</div>
+                      </div>
+                    </div>
+                    <div className="col-sm-6">
+                      <div className="p-3 rounded-3 bg-light h-100">
+                        <div className="fw-bold text-dark mb-1">
+                          <i className="fa-solid fa-train-subway text-primary me-1" /> Transportation
+                        </div>
+                        <div className="text-secondary text-break">{destination.transportationInfo || 'Not provided'}</div>
+                      </div>
+                    </div>
+                    <div className="col-sm-6">
+                      <div className="p-3 rounded-3 bg-light h-100">
+                        <div className="fw-bold text-dark mb-1">
+                          <i className="fa-solid fa-square-parking text-primary me-1" /> Parking
+                        </div>
+                        <div className="text-secondary text-break">{destination.parkingInfo || 'Not provided'}</div>
+                      </div>
+                    </div>
+                    <div className="col-12">
+                      <div className="p-3 rounded-3 bg-light">
+                        <div className="fw-bold text-dark mb-1">
+                          <i className="fa-solid fa-wheelchair text-primary me-1" /> Accessibility
+                        </div>
+                        <div className="text-secondary text-break">{destination.accessibilityInfo || 'Not provided'}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="col-lg-5">
@@ -520,8 +684,12 @@ export default function DestinationDetailsPage() {
                     <>
                       <DestinationMap
                         destinations={[destination]}
+                        origin={routeOrigin}
+                        routes={routeOptions}
+                        selectedRouteIndex={selectedRouteIndex}
                         height={290}
                         onSelectDestination={(destId) => navigate(`/destinations/${destId}`)}
+                        onSelectRoute={setSelectedRouteIndex}
                       />
                       {destination.fullAddress && (
                         <div className="small text-muted mt-2 text-break">
@@ -529,14 +697,15 @@ export default function DestinationDetailsPage() {
                           {destination.fullAddress}
                         </div>
                       )}
-                      <a
-                        href={`https://www.openstreetmap.org/?mlat=${destination.latitude}&mlon=${destination.longitude}#map=12/${destination.latitude}/${destination.longitude}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="small text-decoration-none d-inline-block mt-2"
-                      >
-                        Open full map on OpenStreetMap <i className="fa-solid fa-arrow-up-right-from-square ms-1" />
-                      </a>
+                      <DirectionsPanel
+                        destination={destination}
+                        origin={routeOrigin}
+                        onOriginChange={setRouteOrigin}
+                        routes={routeOptions}
+                        selectedRouteIndex={selectedRouteIndex}
+                        onRoutesChange={setRouteOptions}
+                        onSelectRoute={setSelectedRouteIndex}
+                      />
                     </>
                   ) : (
                     <div className="p-4 bg-light rounded-4 text-center">
@@ -558,6 +727,74 @@ export default function DestinationDetailsPage() {
                 </div>
               </div>
             </div>
+
+            {/* DESTINATION VIDEO GALLERY (Lazy Loaded Player) */}
+            {videos.length > 0 && (
+              <section id="videosSection" className="mb-5">
+                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                  <div>
+                    <h3 className="fw-bold mb-1">
+                      <i className="fa-solid fa-film text-primary me-2" />
+                      Destination Videos ({videos.length})
+                    </h3>
+                    <p className="text-muted small mb-0">Approved travel clips from verified contributors</p>
+                  </div>
+                </div>
+                <div className="row g-3">
+                  {videos.map((v) => (
+                    <div key={v.videoId} className="col-sm-6 col-lg-4">
+                      <div className="bg-white rounded-4 border overflow-hidden shadow-sm h-100 d-flex flex-column">
+                        <div
+                          className="position-relative bg-dark d-flex align-items-center justify-content-center"
+                          style={{ height: 185, cursor: 'pointer' }}
+                          onClick={() => setActiveVideo(v)}
+                        >
+                          {v.thumbnailUrl ? (
+                            <img
+                              src={getImageUrl(v.thumbnailUrl)}
+                              alt={v.title}
+                              loading="lazy"
+                              className="w-100 h-100 object-fit-cover opacity-75"
+                            />
+                          ) : (
+                            <div className="text-white-50 text-center px-3">
+                              <i className="fa-solid fa-video fa-2x mb-2" />
+                              <div className="small">{v.title}</div>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-primary rounded-circle position-absolute shadow"
+                            style={{ width: 52, height: 52 }}
+                            aria-label={`Play ${v.title}`}
+                          >
+                            <i className="fa-solid fa-play" />
+                          </button>
+                        </div>
+                        <div className="p-3 d-flex flex-column flex-grow-1">
+                          <h6 className="fw-bold mb-1 text-break">{v.title}</h6>
+                          {v.description && (
+                            <p className="text-muted small mb-2 text-break">
+                              {v.description.length > 100 ? `${v.description.slice(0, 100)}...` : v.description}
+                            </p>
+                          )}
+                          <div className="mt-auto d-flex justify-content-between align-items-center small text-muted pt-2 border-top">
+                            <span>By {v.contributorName || 'Contributor'}</span>
+                            <button
+                              type="button"
+                              className="btn btn-outline-primary btn-sm rounded-pill px-3"
+                              onClick={() => setActiveVideo(v)}
+                            >
+                              Watch Video
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* AVAILABLE PACKAGES */}
             <section id="packagesSection" className="mb-5">
@@ -828,7 +1065,53 @@ export default function DestinationDetailsPage() {
                         )}
                       </div>
 
-                      <button type="submit" className="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" disabled={submittingReview}>
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold d-block mb-1">
+                          Travel Photographs (Optional, up to 5 photos)
+                        </label>
+                        <div className="d-flex flex-wrap align-items-center gap-2">
+                          <label className="btn btn-outline-primary btn-sm rounded-pill mb-0">
+                            <i className="fa-solid fa-camera me-1" />
+                            {uploadingPhotos ? 'Uploading Photos...' : 'Add Photos'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              multiple
+                              hidden
+                              disabled={uploadingPhotos || reviewPhotos.length >= 5}
+                              onChange={handleReviewPhotosUpload}
+                            />
+                          </label>
+                          <small className="text-muted">{reviewPhotos.length}/5 attached</small>
+                        </div>
+                        {reviewPhotos.length > 0 && (
+                          <div className="d-flex flex-wrap gap-2 mt-2">
+                            {reviewPhotos.map((photo, idx) => (
+                              <div key={`${photo.imageUrl}-${idx}`} className="position-relative">
+                                <img
+                                  src={getImageUrl(photo.imageUrl)}
+                                  alt={`Review attachment ${idx + 1}`}
+                                  className="rounded-3 border"
+                                  style={{ width: 68, height: 68, objectFit: 'cover' }}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm rounded-circle position-absolute top-0 end-0"
+                                  style={{ width: 20, height: 20, padding: 0, lineHeight: 1, fontSize: 12 }}
+                                  aria-label="Remove photo"
+                                  onClick={() =>
+                                    setReviewPhotos((prev) => prev.filter((_, pIdx) => pIdx !== idx))
+                                  }
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <button type="submit" className="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" disabled={submittingReview || uploadingPhotos}>
                         {submittingReview ? 'Saving Review...' : editingReviewId ? 'Save Updated Review' : 'Submit Review'}
                       </button>
                     </form>
@@ -898,6 +1181,28 @@ export default function DestinationDetailsPage() {
 
                             <p className="text-muted small mb-2 text-break">{rev.comment || 'Shared a rating.'}</p>
 
+                            {Array.isArray(rev.images) && rev.images.length > 0 && (
+                              <div className="d-flex flex-wrap gap-2 mb-2">
+                                {rev.images.map((img, imgIdx) => (
+                                  <button
+                                    key={img.imageId || `${img.imageUrl}-${imgIdx}`}
+                                    type="button"
+                                    className="btn p-0 border rounded-3 overflow-hidden"
+                                    style={{ width: 64, height: 64 }}
+                                    onClick={() => setLightboxState({ images: rev.images, index: imgIdx, reviewer: rev.userName })}
+                                    aria-label={`View review photo ${imgIdx + 1}`}
+                                  >
+                                    <img
+                                      src={getImageUrl(img.imageUrl)}
+                                      alt={`Traveler review photo ${imgIdx + 1}`}
+                                      loading="lazy"
+                                      className="w-100 h-100 object-fit-cover"
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
                             {parsedAspects && (
                               <div className="small bg-white border rounded-3 p-2 mb-2 d-flex flex-wrap gap-2">
                                 {parsedAspects.naturalBeauty && <span><strong>Beauty:</strong> {parsedAspects.naturalBeauty}</span>}
@@ -955,6 +1260,19 @@ export default function DestinationDetailsPage() {
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {reviewHasMore && (
+                  <div className="text-center mt-4">
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary rounded-pill px-4"
+                      disabled={loadingMoreReviews}
+                      onClick={handleLoadMoreReviews}
+                    >
+                      {loadingMoreReviews ? 'Loading More Reviews...' : `Load More Reviews (${reviews.length} of ${totalReviews})`}
+                    </button>
                   </div>
                 )}
               </div>
@@ -1033,6 +1351,98 @@ export default function DestinationDetailsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* REVIEW PHOTO LIGHTBOX MODAL */}
+      {lightboxState && lightboxState.images?.[lightboxState.index] && (
+        <div
+          className="modal fade show d-block"
+          tabIndex="-1"
+          role="dialog"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.85)' }}
+          onClick={() => setLightboxState(null)}
+        >
+          <div className="modal-dialog modal-lg modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content bg-dark text-white rounded-4 border-0 overflow-hidden">
+              <div className="modal-header border-secondary">
+                <h6 className="modal-title fw-bold mb-0">
+                  Photo by {lightboxState.reviewer} ({lightboxState.index + 1}/{lightboxState.images.length})
+                </h6>
+                <button type="button" className="btn-close btn-close-white" onClick={() => setLightboxState(null)} />
+              </div>
+              <div className="modal-body text-center p-2 p-sm-3">
+                <img
+                  src={getImageUrl(lightboxState.images[lightboxState.index].imageUrl)}
+                  alt="Traveler review gallery"
+                  className="img-fluid rounded-3"
+                  style={{ maxHeight: '70vh', objectFit: 'contain' }}
+                />
+              </div>
+              {lightboxState.images.length > 1 && (
+                <div className="modal-footer border-secondary justify-content-between">
+                  <button
+                    type="button"
+                    className="btn btn-outline-light btn-sm rounded-pill px-3"
+                    onClick={() =>
+                      setLightboxState((prev) => ({
+                        ...prev,
+                        index: (prev.index - 1 + prev.images.length) % prev.images.length,
+                      }))
+                    }
+                  >
+                    <i className="fa-solid fa-chevron-left me-1" /> Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline-light btn-sm rounded-pill px-3"
+                    onClick={() =>
+                      setLightboxState((prev) => ({
+                        ...prev,
+                        index: (prev.index + 1) % prev.images.length,
+                      }))
+                    }
+                  >
+                    Next <i className="fa-solid fa-chevron-right ms-1" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LAZY VIDEO PLAYER MODAL */}
+      {activeVideo && (
+        <div
+          className="modal fade show d-block"
+          tabIndex="-1"
+          role="dialog"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.85)' }}
+          onClick={() => setActiveVideo(null)}
+        >
+          <div className="modal-dialog modal-lg modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content bg-dark text-white rounded-4 border-0 overflow-hidden">
+              <div className="modal-header border-secondary">
+                <h6 className="modal-title fw-bold mb-0">{activeVideo.title}</h6>
+                <button type="button" className="btn-close btn-close-white" onClick={() => setActiveVideo(null)} />
+              </div>
+              <div className="modal-body p-2 p-sm-3">
+                <video
+                  src={getImageUrl(activeVideo.videoUrl)}
+                  poster={activeVideo.thumbnailUrl ? getImageUrl(activeVideo.thumbnailUrl) : undefined}
+                  controls
+                  autoPlay
+                  preload="metadata"
+                  className="w-100 rounded-3"
+                  style={{ maxHeight: '70vh', background: '#000' }}
+                />
+                {activeVideo.description && (
+                  <p className="small text-white-50 mt-2 mb-0">{activeVideo.description}</p>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

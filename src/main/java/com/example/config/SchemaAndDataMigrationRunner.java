@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,21 +23,27 @@ public class SchemaAndDataMigrationRunner implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(SchemaAndDataMigrationRunner.class);
 
     private final JdbcTemplate jdbcTemplate;
+    private final String ddlAuto;
 
-    public SchemaAndDataMigrationRunner(JdbcTemplate jdbcTemplate) {
+    public SchemaAndDataMigrationRunner(
+            JdbcTemplate jdbcTemplate,
+            @Value("${spring.jpa.hibernate.ddl-auto:update}") String ddlAuto) {
         this.jdbcTemplate = jdbcTemplate;
+        this.ddlAuto = ddlAuto != null ? ddlAuto.trim().toLowerCase() : "update";
     }
 
     @Override
     @Transactional
     public void run(String... args) {
         long startMs = System.currentTimeMillis();
-        ensureLegacyColumnsSafeDefaults();
+        if (!"validate".equals(ddlAuto) && !"none".equals(ddlAuto)) {
+            ensureLegacyColumnsSafeDefaults();
+            dropLegacyReviewCompositeUniqueIndexIfPresent();
+        }
         backfillUsers();
         backfillDestinations();
         backfillReviews();
         backfillBookings();
-        dropLegacyReviewCompositeUniqueIndexIfPresent();
         log.debug("SchemaAndDataMigrationRunner completed in {} ms", System.currentTimeMillis() - startMs);
     }
 

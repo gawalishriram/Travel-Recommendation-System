@@ -112,6 +112,11 @@ export default function AdminLayout({
           <span>Package Approvals</span>
         </NavLink>
 
+        <NavLink to="/admin/approvals/videos" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-film" />
+          <span>Video Moderation</span>
+        </NavLink>
+
         <NavLink to="/admin/bookings" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-ticket" />
           <span>Manage Bookings</span>

@@ -99,6 +99,11 @@ export default function ContributorLayout({
           <span>My Packages</span>
         </NavLink>
 
+        <NavLink to="/contributor/videos" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-film" />
+          <span>Destination Videos</span>
+        </NavLink>
+
         <NavLink to="/contributor/approvals/pending" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-hourglass-half" />
           <span>Pending Approvals</span>

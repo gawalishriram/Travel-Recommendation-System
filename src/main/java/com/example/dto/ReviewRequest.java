@@ -1,5 +1,8 @@
 package com.example.dto;
 
+import java.util.List;
+
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -24,6 +27,10 @@ public class ReviewRequest {
 
     @Size(max = 3000, message = "Aspect notes must not exceed 3000 characters")
     private String aspectNotes;
+
+    @Valid
+    @Size(max = 5, message = "You can attach up to 5 photos per review")
+    private List<ReviewImageRequest> images;
 
     public ReviewRequest() {
     }
@@ -79,5 +86,13 @@ public class ReviewRequest {
 
     public void setAspectNotes(String aspectNotes) {
         this.aspectNotes = aspectNotes;
+    }
+
+    public List<ReviewImageRequest> getImages() {
+        return images;
+    }
+
+    public void setImages(List<ReviewImageRequest> images) {
+        this.images = images;
     }
 }

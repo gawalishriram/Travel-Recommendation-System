@@ -3,10 +3,14 @@ package com.example.security;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Date;
+import java.util.Set;
 
 import javax.crypto.SecretKey;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 
 import io.jsonwebtoken.Claims;
@@ -16,19 +20,40 @@ import io.jsonwebtoken.security.Keys;
 @Service
 public class JwtService {
 
+    private static final Set<String> KNOWN_INSECURE_SECRETS = Set.of(
+            "TravelAI-Local-Dev-Only-Change-Me-In-Production-2026-Key",
+            "SuperSecretProductionKeyThatIsAtLeast32CharsLong123!",
+            "replace_with_a_strong_random_jwt_secret_at_least_32_characters"
+    );
+
     private final SecretKey secretKey;
     private final long expirationMs;
 
+    public JwtService(String secret, long expirationMs) {
+        this(secret, expirationMs, null);
+    }
+
+    @Autowired
     public JwtService(
-            @Value("${jwt.secret}") String secret,
-            @Value("${jwt.expiration:86400000}") long expirationMs) {
+            @Value("${jwt.secret:}") String secret,
+            @Value("${jwt.expiration:86400000}") long expirationMs,
+            Environment environment) {
 
+        boolean isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
         if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException("jwt.secret property must be configured.");
+            throw new IllegalStateException("JWT_SECRET (jwt.secret) must be configured.");
         }
+        String trimmed = secret.trim();
+        byte[] keyBytes = trimmed.getBytes(StandardCharsets.UTF_8);
 
-        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
-        if (keyBytes.length < 32) {
+        if (isProd) {
+            if (KNOWN_INSECURE_SECRETS.contains(trimmed)) {
+                throw new IllegalStateException("Insecure placeholder JWT_SECRET cannot be used in production.");
+            }
+            if (keyBytes.length < 32) {
+                throw new IllegalStateException("JWT_SECRET must be at least 32 bytes (256 bits) in production.");
+            }
+        } else if (keyBytes.length < 32) {
             try {
                 keyBytes = MessageDigest.getInstance("SHA-256").digest(keyBytes);
             } catch (Exception e) {

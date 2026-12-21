@@ -79,8 +79,16 @@ public class SecurityConfig {
                 // Public read-only endpoints (service filters to APPROVED & active)
                 .requestMatchers(
                     HttpMethod.GET,
+                    "/health",
+                    "/api/health",
                     "/location/**",
                     "/api/location/**",
+                    "/routes/**",
+                    "/api/routes/**",
+                    "/weather/**",
+                    "/api/weather/**",
+                    "/itineraries/share/**",
+                    "/api/itineraries/share/**",
                     "/destinations",
                     "/destinations/page",
                     "/destinations/search",
@@ -91,7 +99,9 @@ public class SecurityConfig {
                     "/destinations/*/similar",
                     "/destinations/*",
                     "/destinations/*/reviews",
+                    "/destinations/*/reviews/page",
                     "/destinations/*/reviews/summary",
+                    "/destinations/*/videos",
                     "/packages",
                     "/packages/page",
                     "/packages/destination/*",
@@ -100,10 +110,15 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(HttpMethod.POST, "/destinations/*/view").permitAll()
 
+                // Media upload configuration & signing
+                .requestMatchers(HttpMethod.GET, "/media/config", "/api/media/config").permitAll()
+                .requestMatchers("/media/**", "/api/media/**").authenticated()
+
                 // Reviews: Traveler only (Contributors blocked from manipulating ratings)
-                .requestMatchers(HttpMethod.POST, "/destinations/*/review", "/reviews/booking/**").hasRole("USER")
+                .requestMatchers(HttpMethod.POST, "/destinations/*/review", "/reviews/booking/**", "/reviews/*/images").hasRole("USER")
                 .requestMatchers(HttpMethod.PUT, "/destinations/*/review", "/reviews/*").hasRole("USER")
                 .requestMatchers(HttpMethod.DELETE, "/destinations/*/review", "/reviews/*").hasRole("USER")
+                .requestMatchers(HttpMethod.DELETE, "/reviews/*/images/*").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/reviews/my").hasRole("USER")
                 .requestMatchers(HttpMethod.POST, "/reviews/*/helpful", "/reviews/*/report").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/destinations/*/rate", "/destinations/rate/**").hasAnyRole("USER", "ADMIN")
@@ -127,8 +142,9 @@ public class SecurityConfig {
                 // Admin routes
                 .requestMatchers("/admin/**", "/users/admin/**", "/bookings/admin/**").hasRole("ADMIN")
 
-                // Traveler routes (Favorites / Wishlist, Bookings, Payments)
+                // Traveler routes (Favorites / Wishlist, Bookings, Payments, Smart Trip Planner)
                 .requestMatchers("/favorites/**", "/api/favorites/**", "/wishlist/**").hasRole("USER")
+                .requestMatchers("/itineraries/**", "/api/itineraries/**").hasRole("USER")
                 .requestMatchers("/bookings/**", "/api/bookings/**").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/payments/create-order/**", "/payments/verify", "/payments/failure", "/payments/my-payments", "/payments/booking/**").hasRole("USER")
                 .requestMatchers("/payments/**").hasAnyRole("USER", "ADMIN")

@@ -42,6 +42,11 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
     accommodationInfo: '',
     travelTips: '',
     safetyInfo: '',
+    entryFee: '',
+    openingHours: '',
+    transportationInfo: '',
+    parkingInfo: '',
+    accessibilityInfo: '',
     rating: '',
   });
   const [imageUrls, setImageUrls] = useState([]);
@@ -77,6 +82,11 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
           accommodationInfo: d.accommodationInfo || '',
           travelTips: d.travelTips || '',
           safetyInfo: d.safetyInfo || '',
+          entryFee: d.entryFee || '',
+          openingHours: d.openingHours || '',
+          transportationInfo: d.transportationInfo || '',
+          parkingInfo: d.parkingInfo || '',
+          accessibilityInfo: d.accessibilityInfo || '',
           rating: d.rating != null ? String(d.rating) : '',
         });
         const imgs = (d.images || []).map((i) => i.imageUrl).filter(Boolean);
@@ -245,6 +255,11 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
         accommodationInfo: form.accommodationInfo.trim(),
         travelTips: form.travelTips.trim(),
         safetyInfo: form.safetyInfo.trim(),
+        entryFee: form.entryFee.trim() || null,
+        openingHours: form.openingHours.trim() || null,
+        transportationInfo: form.transportationInfo.trim() || null,
+        parkingInfo: form.parkingInfo.trim() || null,
+        accessibilityInfo: form.accessibilityInfo.trim() || null,
         rating: form.rating ? Number(form.rating) : null,
         imageUrls,
         imageUrl: activeCover,
@@ -430,6 +445,27 @@ export default function DestinationFormPage({ mode = 'CONTRIBUTOR' }) {
           <div className="col-md-6">
             <label className="form-label small fw-semibold">Safety Information</label>
             <textarea className="form-control" rows={2} placeholder="Monsoon road advisories, cliff viewpoints caution..." value={form.safetyInfo} onChange={handleChange('safetyInfo')} />
+          </div>
+
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Entry Fee (Optional)</label>
+            <input type="text" className="form-control" placeholder="e.g. Free / ₹50 per adult" value={form.entryFee} onChange={handleChange('entryFee')} maxLength={200} />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Opening Hours (Optional)</label>
+            <input type="text" className="form-control" placeholder="e.g. 6:00 AM – 7:00 PM Daily" value={form.openingHours} onChange={handleChange('openingHours')} maxLength={200} />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Transportation Info (Optional)</label>
+            <textarea className="form-control" rows={2} placeholder="Nearest railway station, airport, local buses or cabs..." value={form.transportationInfo} onChange={handleChange('transportationInfo')} />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label small fw-semibold">Parking Info (Optional)</label>
+            <textarea className="form-control" rows={2} placeholder="On-site paid/free parking availability..." value={form.parkingInfo} onChange={handleChange('parkingInfo')} />
+          </div>
+          <div className="col-12">
+            <label className="form-label small fw-semibold">Accessibility Info (Optional)</label>
+            <textarea className="form-control" rows={2} placeholder="Wheelchair paths, ramps, step-free access, senior-friendly notes..." value={form.accessibilityInfo} onChange={handleChange('accessibilityInfo')} />
           </div>
 
           {/* MULTIPLE IMAGES & COVER SELECTION */}

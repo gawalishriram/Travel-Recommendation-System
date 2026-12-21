@@ -3,6 +3,8 @@ package com.example.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -18,13 +20,28 @@ public interface ReviewRepository extends JpaRepository<Review, Integer> {
     List<Review> findByDestination_DestinationIdOrderByCreatedAtDesc(Integer destinationId);
 
     @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    Page<Review> findByDestination_DestinationIdOrderByCreatedAtDesc(Integer destinationId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findByDestination_DestinationIdOrderByRatingDescCreatedAtDesc(Integer destinationId);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    Page<Review> findByDestination_DestinationIdOrderByRatingDescCreatedAtDesc(Integer destinationId, Pageable pageable);
 
     @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findByDestination_DestinationIdOrderByRatingAscCreatedAtDesc(Integer destinationId);
 
     @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    Page<Review> findByDestination_DestinationIdOrderByRatingAscCreatedAtDesc(Integer destinationId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(Integer destinationId);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    Page<Review> findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(Integer destinationId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    List<Review> findTop10ByDestination_CreatedBy_UserIdOrderByCreatedAtDesc(Integer contributorUserId);
 
     @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
     List<Review> findByUser_UserIdOrderByCreatedAtDesc(Integer userId);

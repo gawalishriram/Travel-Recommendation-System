@@ -23,6 +23,9 @@ public class WebConfig implements WebMvcConfigurer {
         registerDirectory(registry, "/uploads/destinations/**", fileStorageConfig.getUploadDirectory());
         registerDirectory(registry, "/uploads/packages/**", fileStorageConfig.getPackageUploadDirectory());
         registerDirectory(registry, "/uploads/profiles/**", fileStorageConfig.getProfileUploadDirectory());
+        registerDirectory(registry, "/uploads/reviews/**", fileStorageConfig.getReviewUploadDirectory());
+        registerDirectory(registry, "/uploads/videos/**", fileStorageConfig.getVideoUploadDirectory());
+        registerDirectory(registry, "/uploads/video-thumbnails/**", fileStorageConfig.getVideoThumbnailUploadDirectory());
     }
 
     private void registerDirectory(ResourceHandlerRegistry registry, String pattern, Path dir) {

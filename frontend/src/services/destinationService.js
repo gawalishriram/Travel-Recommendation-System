@@ -24,6 +24,23 @@ export const destinationService = {
       cacheTtlMs: 60000,
     }),
 
+  getWeather: (lat, lng) =>
+    apiRequest(`/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, {
+      cacheTtlMs: 300000,
+    }),
+
+  getDirections: ({ originLat, originLng, destLat, destLng, mode = 'driving', alternatives = true }) => {
+    const query = new URLSearchParams({
+      originLat: String(originLat),
+      originLng: String(originLng),
+      destLat: String(destLat),
+      destLng: String(destLng),
+      mode: String(mode),
+      alternatives: String(Boolean(alternatives)),
+    });
+    return apiRequest(`/routes?${query.toString()}`, { cacheTtlMs: 30000 });
+  },
+
   getSuggestions: (q) =>
     apiRequest(`/destinations/suggestions?q=${encodeURIComponent(q || '')}`, { cacheTtlMs: 20000 }),
 

@@ -69,6 +69,11 @@ public class DestinationDTO {
     private String travelTips;
     private String safetyInfo;
     private String bestTimeToVisit;
+    private String entryFee;
+    private String openingHours;
+    private String transportationInfo;
+    private String parkingInfo;
+    private String accessibilityInfo;
 
     private String approvalStatus;
     private String rejectionReason;
@@ -437,5 +442,45 @@ public class DestinationDTO {
 
     public void setViewedAt(Timestamp viewedAt) {
         this.viewedAt = viewedAt;
+    }
+
+    public String getEntryFee() {
+        return entryFee;
+    }
+
+    public void setEntryFee(String entryFee) {
+        this.entryFee = entryFee;
+    }
+
+    public String getOpeningHours() {
+        return openingHours;
+    }
+
+    public void setOpeningHours(String openingHours) {
+        this.openingHours = openingHours;
+    }
+
+    public String getTransportationInfo() {
+        return transportationInfo;
+    }
+
+    public void setTransportationInfo(String transportationInfo) {
+        this.transportationInfo = transportationInfo;
+    }
+
+    public String getParkingInfo() {
+        return parkingInfo;
+    }
+
+    public void setParkingInfo(String parkingInfo) {
+        this.parkingInfo = parkingInfo;
+    }
+
+    public String getAccessibilityInfo() {
+        return accessibilityInfo;
+    }
+
+    public void setAccessibilityInfo(String accessibilityInfo) {
+        this.accessibilityInfo = accessibilityInfo;
     }
 }

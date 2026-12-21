@@ -723,6 +723,11 @@ public class DestinationServiceImpl implements DestinationService {
         dest.setTravelTips(trimOrNull(dto.getTravelTips()));
         dest.setSafetyInfo(trimOrNull(dto.getSafetyInfo()));
         dest.setBestTimeToVisit(trimOrNull(dto.getBestTimeToVisit()));
+        dest.setEntryFee(trimOrNull(dto.getEntryFee()));
+        dest.setOpeningHours(trimOrNull(dto.getOpeningHours()));
+        dest.setTransportationInfo(trimOrNull(dto.getTransportationInfo()));
+        dest.setParkingInfo(trimOrNull(dto.getParkingInfo()));
+        dest.setAccessibilityInfo(trimOrNull(dto.getAccessibilityInfo()));
     }
 
     private void syncImages(Destination dest, DestinationDTO dto) {
@@ -846,6 +851,11 @@ public class DestinationServiceImpl implements DestinationService {
         dto.setTravelTips(d.getTravelTips());
         dto.setSafetyInfo(d.getSafetyInfo());
         dto.setBestTimeToVisit(d.getBestTimeToVisit());
+        dto.setEntryFee(d.getEntryFee());
+        dto.setOpeningHours(d.getOpeningHours());
+        dto.setTransportationInfo(d.getTransportationInfo());
+        dto.setParkingInfo(d.getParkingInfo());
+        dto.setAccessibilityInfo(d.getAccessibilityInfo());
         dto.setApprovalStatus(d.getApprovalStatus().name());
         dto.setRejectionReason(d.getRejectionReason());
         dto.setActive(d.isActive());

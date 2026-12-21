@@ -1,7 +1,10 @@
 package com.example.service;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+
+import org.springframework.web.multipart.MultipartFile;
 
 import com.example.dto.ReviewDTO;
 import com.example.dto.ReviewRequest;
@@ -24,7 +27,13 @@ public interface ReviewService {
 
     List<ReviewDTO> getReviewsForDestination(Integer destinationId, String sortBy);
 
+    Map<String, Object> getReviewsForDestinationPage(Integer destinationId, String sortBy, int page, int size);
+
     Map<String, Object> getReviewSummaryForDestination(Integer destinationId);
+
+    ReviewDTO addReviewImages(Integer userId, Integer reviewId, List<MultipartFile> files) throws IOException;
+
+    void deleteReviewImage(Integer reviewId, Integer imageId, Integer actorId, boolean isAdmin);
 
     Map<String, Object> toggleHelpfulVote(Integer reviewId, Integer userId);
 
@@ -35,6 +44,8 @@ public interface ReviewService {
     List<ReviewDTO> getRecentPublicReviews();
 
     List<ReviewDTO> getMyReviews(Integer userId);
+
+    List<ReviewDTO> getRecentReviewsForContributor(Integer contributorUserId);
 
     List<ReviewDTO> getAllReviewsAdmin();
 

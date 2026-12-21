@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.dto.LocationSuggestionDTO;
 import com.example.service.GeocodingService;
+import com.example.util.GeoProxySupport;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -27,7 +28,7 @@ public class LocationController {
     public ResponseEntity<List<LocationSuggestionDTO>> searchPlaces(
             @RequestParam String q,
             HttpServletRequest request) {
-        return ResponseEntity.ok(geocodingService.searchPlaces(q, resolveClientIp(request)));
+        return ResponseEntity.ok(geocodingService.searchPlaces(q, GeoProxySupport.resolveClientIp(request)));
     }
 
     @GetMapping("/reverse")
@@ -35,15 +36,6 @@ public class LocationController {
             @RequestParam double lat,
             @RequestParam double lng,
             HttpServletRequest request) {
-        return ResponseEntity.ok(geocodingService.reverseGeocode(lat, lng, resolveClientIp(request)));
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        if (request == null) return "unknown";
-        String fwd = request.getHeader("X-Forwarded-For");
-        if (fwd != null && !fwd.isBlank()) {
-            return fwd.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return ResponseEntity.ok(geocodingService.reverseGeocode(lat, lng, GeoProxySupport.resolveClientIp(request)));
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.dto.DestinationDTO;
 import com.example.dto.TravelPackageDTO;
 import com.example.service.DestinationService;
+import com.example.service.ModerationAuditService;
 import com.example.service.TravelPackageService;
 
 @RestController
@@ -24,12 +25,15 @@ public class AdminApprovalController {
 
     private final DestinationService destinationService;
     private final TravelPackageService packageService;
+    private final ModerationAuditService moderationAuditService;
 
     public AdminApprovalController(
             DestinationService destinationService,
-            TravelPackageService packageService) {
+            TravelPackageService packageService,
+            ModerationAuditService moderationAuditService) {
         this.destinationService = destinationService;
         this.packageService = packageService;
+        this.moderationAuditService = moderationAuditService;
     }
 
     @GetMapping("/destinations")
@@ -51,7 +55,10 @@ public class AdminApprovalController {
 
     @PutMapping("/destinations/{id}/approve")
     public ResponseEntity<DestinationDTO> approveDestination(@PathVariable Integer id, Authentication auth) {
-        return ResponseEntity.ok(destinationService.approveDestination(id, Integer.valueOf(auth.getName())));
+        Integer adminId = Integer.valueOf(auth.getName());
+        DestinationDTO dto = destinationService.approveDestination(id, adminId);
+        moderationAuditService.record(adminId, "DESTINATION", id, "APPROVED", null, "Approved destination '" + dto.getName() + "'");
+        return ResponseEntity.ok(dto);
     }
 
     @PutMapping("/destinations/{id}/reject")
@@ -59,7 +66,11 @@ public class AdminApprovalController {
             @PathVariable Integer id,
             @RequestBody Map<String, String> body,
             Authentication auth) {
-        return ResponseEntity.ok(destinationService.rejectDestination(id, Integer.valueOf(auth.getName()), body.get("reason")));
+        Integer adminId = Integer.valueOf(auth.getName());
+        String reason = body != null ? body.get("reason") : null;
+        DestinationDTO dto = destinationService.rejectDestination(id, adminId, reason);
+        moderationAuditService.record(adminId, "DESTINATION", id, "REJECTED", reason, "Rejected destination '" + dto.getName() + "'");
+        return ResponseEntity.ok(dto);
     }
 
     @PatchMapping("/destinations/{id}/status")
@@ -88,7 +99,10 @@ public class AdminApprovalController {
 
     @PutMapping("/packages/{id}/approve")
     public ResponseEntity<TravelPackageDTO> approvePackage(@PathVariable Integer id, Authentication auth) {
-        return ResponseEntity.ok(packageService.approvePackage(id, Integer.valueOf(auth.getName())));
+        Integer adminId = Integer.valueOf(auth.getName());
+        TravelPackageDTO dto = packageService.approvePackage(id, adminId);
+        moderationAuditService.record(adminId, "PACKAGE", id, "APPROVED", null, "Approved package '" + dto.getName() + "'");
+        return ResponseEntity.ok(dto);
     }
 
     @PutMapping("/packages/{id}/reject")
@@ -96,7 +110,11 @@ public class AdminApprovalController {
             @PathVariable Integer id,
             @RequestBody Map<String, String> body,
             Authentication auth) {
-        return ResponseEntity.ok(packageService.rejectPackage(id, Integer.valueOf(auth.getName()), body.get("reason")));
+        Integer adminId = Integer.valueOf(auth.getName());
+        String reason = body != null ? body.get("reason") : null;
+        TravelPackageDTO dto = packageService.rejectPackage(id, adminId, reason);
+        moderationAuditService.record(adminId, "PACKAGE", id, "REJECTED", reason, "Rejected package '" + dto.getName() + "'");
+        return ResponseEntity.ok(dto);
     }
 
     @PatchMapping("/packages/{id}/status")

@@ -4,6 +4,11 @@ export const reviewService = {
   getForDestination: (destinationId, sortBy = 'recent') =>
     apiRequest(`/destinations/${destinationId}/reviews?sortBy=${encodeURIComponent(sortBy)}`),
 
+  getPageForDestination: (destinationId, sortBy = 'recent', page = 0, size = 6) =>
+    apiRequest(
+      `/destinations/${destinationId}/reviews/page?sortBy=${encodeURIComponent(sortBy)}&page=${page}&size=${size}`
+    ),
+
   getSummaryForDestination: (destinationId) =>
     apiRequest(`/destinations/${destinationId}/reviews/summary`),
 
@@ -54,6 +59,18 @@ export const reviewService = {
 
   deleteReview: (reviewId, token) =>
     apiRequest(`/reviews/${reviewId}`, {
+      method: 'DELETE',
+      token,
+    }),
+
+  deleteReviewImage: (reviewId, imageId, token) =>
+    apiRequest(`/reviews/${reviewId}/images/${imageId}`, {
+      method: 'DELETE',
+      token,
+    }),
+
+  deleteReviewImageAdmin: (reviewId, imageId, token) =>
+    apiRequest(`/admin/reviews/${reviewId}/images/${imageId}`, {
       method: 'DELETE',
       token,
     }),

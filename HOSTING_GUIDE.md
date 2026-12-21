@@ -57,7 +57,7 @@ The repository already includes a multi-stage `Dockerfile` for Java 21 + Maven.
    ```text
    https://travelai-backend.onrender.com
    ```
-   Verify it works by opening `https://travelai-backend.onrender.com/destinations` in your browser (it should return JSON).
+   Verify it works by opening `https://travelai-backend.onrender.com/health` (returns `{"status":"UP"}`) or `/destinations` in your browser. *(Optional: set Render's Health Check Path to `/health`.)*
 
 > **Note on Render Free Tier:**
 > - Render free services sleep after ~15 minutes of inactivity; the first request after sleep takes ~30–50 seconds to wake up.
@@ -124,8 +124,11 @@ Add these in **Render → Web Service → Environment**:
 | `JWT_SECRET` | **Yes** | `ReplaceWithAStrongRandomSecretKeyAtLeast32CharsLong!` | Must be at least **32 characters** and kept private. |
 | `JWT_EXPIRATION` | **Yes** | `86400000` | Token validity in ms (`86400000` = 24 hours). |
 | `CORS_ALLOWED_ORIGINS` | **Yes** | `https://your-app.vercel.app,http://localhost:5173` | Comma-separated origins, **no trailing slash**. |
+| `SPRING_PROFILES_ACTIVE` | **Yes** | `prod` | Activates `application-prod.properties` (`ddl-auto=validate`, strict JWT & CORS, Cloudinary default). |
 | `PORT` | Optional | `8080` | Render automatically injects `PORT`; `application.properties` reads `${PORT:8080}`. |
-| `DB_POOL_SIZE` | Optional | `5` | Caps HikariCP pool size (default `5`) so Aiven free tier connection limits aren't exceeded. |
+| `DB_POOL_MAX_SIZE` | Optional | `5` | Caps HikariCP pool size (`5` in prod) so Aiven free tier connection limits aren't exceeded. |
+| `DB_POOL_MIN_IDLE` | Optional | `1` | Minimum idle HikariCP connections. |
+| `DB_POOL_CONN_TIMEOUT_MS` | Optional | `10000` | HikariCP connection wait timeout in milliseconds. |
 | `UPLOAD_DIR` | Optional | `/app/uploads/destinations` | Matches `Dockerfile` directory `/app/uploads/destinations`. |
 | `APP_ADMIN_EMAIL` | Optional | `admin@yourdomain.com` | Used once on startup to bootstrap an Admin account if `APP_ADMIN_PASSWORD` is set. |
 | `APP_ADMIN_PASSWORD` | Optional | `StrongAdminPass@123` | Password for the bootstrapped Admin account. Leave empty after first run if desired. |
@@ -136,12 +139,21 @@ Add these in **Render → Web Service → Environment**:
 | `GOOGLE_CLIENT_ID` | Optional* | `1234567890-abc.apps.googleusercontent.com` | *Required only for "Continue with Google" login. |
 | `MAIL_USERNAME` | Optional* | `your_gmail@gmail.com` | *Required only for Gmail SMTP OTP / email notifications. |
 | `MAIL_PASSWORD` | Optional* | `abcd efgh ijkl mnop` | *16-character Gmail App Password (not your regular Gmail password). |
+| `MEDIA_STORAGE_PROVIDER` | Optional* | `cloudinary` | Set to `cloudinary` on Render so review photos & destination videos persist across restarts (`local` is fallback). |
+| `CLOUDINARY_CLOUD_NAME` | Optional* | `your_cloud_name` | *Required when `MEDIA_STORAGE_PROVIDER=cloudinary`. |
+| `CLOUDINARY_API_KEY` | Optional* | `your_cloudinary_api_key` | *Required when `MEDIA_STORAGE_PROVIDER=cloudinary`. |
+| `CLOUDINARY_API_SECRET` | Optional* | `your_cloudinary_api_secret` | *Required when `MEDIA_STORAGE_PROVIDER=cloudinary` (kept private on server). |
+| `ROUTING_PROVIDER` | Optional | `osrm` | `osrm` (free default) or `ors` (OpenRouteService with `ROUTING_API_KEY`). |
+| `ROUTING_BASE_URL` | Optional | `https://router.project-osrm.org` | Road routing engine base URL. |
+| `WEATHER_ENABLED` | Optional | `true` | Enables cached Open-Meteo current weather card on destination pages. |
 
 #### Copy-Paste `.env` Format for Render ("Add from .env")
 ```env
+SPRING_PROFILES_ACTIVE=prod
 DB_URL=jdbc:mysql://<AIVEN_HOST>:<AIVEN_PORT>/<AIVEN_DB>?sslMode=REQUIRED&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
 DB_USERNAME=avnadmin
 DB_PASSWORD=your_aiven_mysql_password
+DB_POOL_MAX_SIZE=5
 
 JWT_SECRET=ReplaceWithAStrongRandomSecretKeyAtLeast32CharsLong!
 JWT_EXPIRATION=86400000

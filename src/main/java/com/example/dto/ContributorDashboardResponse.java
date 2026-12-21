@@ -14,8 +14,15 @@ public class ContributorDashboardResponse {
     private long pendingPackages;
     private long rejectedPackages;
 
+    private long totalVideos;
+    private long approvedVideos;
+    private long pendingVideos;
+    private long rejectedVideos;
+
     private List<DestinationDTO> destinations;
     private List<TravelPackageDTO> packages;
+    private List<DestinationVideoDTO> videos;
+    private List<ReviewDTO> recentReviews;
 
     public long getTotalDestinations() {
         return totalDestinations;
@@ -95,5 +102,53 @@ public class ContributorDashboardResponse {
 
     public void setPackages(List<TravelPackageDTO> packages) {
         this.packages = packages;
+    }
+
+    public long getTotalVideos() {
+        return totalVideos;
+    }
+
+    public void setTotalVideos(long totalVideos) {
+        this.totalVideos = totalVideos;
+    }
+
+    public long getApprovedVideos() {
+        return approvedVideos;
+    }
+
+    public void setApprovedVideos(long approvedVideos) {
+        this.approvedVideos = approvedVideos;
+    }
+
+    public long getPendingVideos() {
+        return pendingVideos;
+    }
+
+    public void setPendingVideos(long pendingVideos) {
+        this.pendingVideos = pendingVideos;
+    }
+
+    public long getRejectedVideos() {
+        return rejectedVideos;
+    }
+
+    public void setRejectedVideos(long rejectedVideos) {
+        this.rejectedVideos = rejectedVideos;
+    }
+
+    public List<DestinationVideoDTO> getVideos() {
+        return videos;
+    }
+
+    public void setVideos(List<DestinationVideoDTO> videos) {
+        this.videos = videos;
+    }
+
+    public List<ReviewDTO> getRecentReviews() {
+        return recentReviews;
+    }
+
+    public void setRecentReviews(List<ReviewDTO> recentReviews) {
+        this.recentReviews = recentReviews;
     }
 }

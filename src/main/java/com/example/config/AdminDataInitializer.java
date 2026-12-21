@@ -32,12 +32,12 @@ public class AdminDataInitializer {
         return args -> {
             String targetEmail = (adminEmail != null && !adminEmail.isBlank())
                     ? adminEmail.trim().toLowerCase()
-                    : "gawalishriram8@gmail.com";
+                    : "";
             String targetPassword = (adminPassword != null && !adminPassword.isBlank())
                     ? adminPassword.trim()
                     : (initialAdminPassword != null ? initialAdminPassword.trim() : "");
 
-            if (targetPassword.isBlank()) {
+            if (targetEmail.isBlank() || targetPassword.isBlank()) {
                 return;
             }
 

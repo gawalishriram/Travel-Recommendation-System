@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { getImageUrl } from '../services/api';
 import { adminService } from '../services/adminService';
 import { reviewService } from '../services/reviewService';
 import { useAuth } from '../context/AuthContext';
@@ -52,6 +53,16 @@ export default function AdminReviewsPage() {
       await loadReviews();
     } catch (err) {
       showToast(err.message || 'Unable to dismiss report.', 'error');
+    }
+  };
+
+  const handleRemoveReviewImage = async (reviewId, imageId) => {
+    try {
+      await reviewService.deleteReviewImageAdmin(reviewId, imageId, admin.token);
+      showToast('Review photo removed.', 'info');
+      await loadReviews();
+    } catch (err) {
+      showToast(err.message || 'Unable to remove review photo.', 'error');
     }
   };
 
@@ -131,6 +142,29 @@ export default function AdminReviewsPage() {
                       {r.recommendationReason && (
                         <div className="text-muted mt-1">
                           <strong>Why:</strong> {r.recommendationReason}
+                        </div>
+                      )}
+                      {Array.isArray(r.images) && r.images.length > 0 && (
+                        <div className="d-flex flex-wrap gap-2 mt-2">
+                          {r.images.map((img) => (
+                            <div key={img.imageId} className="position-relative">
+                              <img
+                                src={getImageUrl(img.imageUrl)}
+                                alt="Review attachment"
+                                className="rounded-2 border"
+                                style={{ width: 48, height: 48, objectFit: 'cover' }}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm rounded-circle position-absolute top-0 end-0"
+                                style={{ width: 18, height: 18, padding: 0, lineHeight: 1, fontSize: 11 }}
+                                title="Remove photo"
+                                onClick={() => handleRemoveReviewImage(r.reviewId, img.imageId)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </td>
