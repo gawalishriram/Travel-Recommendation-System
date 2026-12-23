@@ -36,5 +36,7 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
     List<User> findByLastLoginAtIsNotNullOrderByLastLoginAtDesc();
 
+    List<User> findTop10ByLastLoginAtIsNotNullOrderByLastLoginAtDesc();
+
     Optional<User> findByResetToken(String resetToken);
 }

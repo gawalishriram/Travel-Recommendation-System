@@ -63,9 +63,19 @@ export class ApiError extends Error {
 }
 
 const GET_CACHE = new Map();
+const IN_FLIGHT_GET = new Map();
+const DEFAULT_TIMEOUT_MS = 45000;
 
-export function clearApiCache() {
-  GET_CACHE.clear();
+export function clearApiCache(prefix = '') {
+  if (!prefix) {
+    GET_CACHE.clear();
+    return;
+  }
+  for (const key of GET_CACHE.keys()) {
+    if (key.includes(prefix)) {
+      GET_CACHE.delete(key);
+    }
+  }
 }
 
 export async function apiRequest(path, options = {}) {
@@ -77,12 +87,13 @@ export async function apiRequest(path, options = {}) {
     headers: customHeaders = {},
     skipAuthRedirect = false,
     cacheTtlMs = 0,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    skipCacheInvalidation = false,
   } = options;
 
   const upperMethod = String(method || 'GET').toUpperCase();
-  const cacheKey = upperMethod === 'GET' && cacheTtlMs > 0
-    ? `${token ? token.slice(-12) : 'anon'}:${path}`
-    : null;
+  const requestKey = `${token ? token.slice(-12) : 'anon'}:${path}`;
+  const cacheKey = upperMethod === 'GET' && cacheTtlMs > 0 ? requestKey : null;
 
   if (cacheKey && GET_CACHE.has(cacheKey)) {
     const entry = GET_CACHE.get(cacheKey);
@@ -92,7 +103,13 @@ export async function apiRequest(path, options = {}) {
     GET_CACHE.delete(cacheKey);
   }
 
-  if (upperMethod !== 'GET') {
+  // Deduplicate concurrent identical GET requests (e.g., StrictMode / shared widgets)
+  if (upperMethod === 'GET' && IN_FLIGHT_GET.has(requestKey)) {
+    return IN_FLIGHT_GET.get(requestKey);
+  }
+
+  // Only clear cached catalog data on mutations that affect visible catalog state
+  if (upperMethod !== 'GET' && !skipCacheInvalidation) {
     GET_CACHE.clear();
   }
 
@@ -113,48 +130,73 @@ export async function apiRequest(path, options = {}) {
     ? path
     : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(
-      'Unable to reach the TravelAI server. Please check your connection and try again.',
-      0,
-      null
-    );
-  }
+  const execute = async () => {
+    const controller = new AbortController();
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
-  const text = await response.text();
-  let data = null;
-  if (text) {
+    let response;
     try {
-      data = JSON.parse(text);
-    } catch {
-      data = { message: text };
+      response = await fetch(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new ApiError(
+          'The server is taking longer than expected to respond (it may be waking up). Please try again in a moment.',
+          408,
+          null
+        );
+      }
+      throw new ApiError(
+        'Unable to reach the TravelAI server. Please check your connection and try again.',
+        0,
+        null
+      );
+    } finally {
+      if (timer) clearTimeout(timer);
     }
+
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { message: text };
+      }
+    }
+
+    if (!response.ok) {
+      if (response.status === 401 && token && !skipAuthRedirect && unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+      let message = data && (data.message || data.error);
+      if (!message) {
+        message =
+          response.status >= 500
+            ? 'Something went wrong on the server. Please verify the backend is running and try again.'
+            : `Request failed with status ${response.status}`;
+      }
+      throw new ApiError(message, response.status, data);
+    }
+
+    if (cacheKey) {
+      GET_CACHE.set(cacheKey, { data, expiresAt: Date.now() + cacheTtlMs });
+    }
+
+    return data;
+  };
+
+  if (upperMethod === 'GET') {
+    const promise = execute().finally(() => {
+      IN_FLIGHT_GET.delete(requestKey);
+    });
+    IN_FLIGHT_GET.set(requestKey, promise);
+    return promise;
   }
 
-  if (!response.ok) {
-    if (response.status === 401 && token && !skipAuthRedirect && unauthorizedHandler) {
-      unauthorizedHandler();
-    }
-    let message = data && (data.message || data.error);
-    if (!message) {
-      message =
-        response.status >= 500
-          ? 'Something went wrong on the server. Please verify the backend is running and try again.'
-          : `Request failed with status ${response.status}`;
-    }
-    throw new ApiError(message, response.status, data);
-  }
-
-  if (cacheKey) {
-    GET_CACHE.set(cacheKey, { data, expiresAt: Date.now() + cacheTtlMs });
-  }
-
-  return data;
+  return execute();
 }

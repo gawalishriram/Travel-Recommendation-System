@@ -48,7 +48,7 @@ export default function ContributorLayout({
   };
 
   return (
-    <div>
+    <div className="role-contributor">
       <aside
         className={`sidebar ${sidebarOpen ? 'active' : ''} ${desktopCollapsed ? 'desktop-collapsed' : ''}`}
         id="contributorSidebar"
@@ -56,10 +56,13 @@ export default function ContributorLayout({
       >
         <div className="logo justify-content-between">
           <Link to="/" className="d-flex align-items-center gap-2 text-white text-decoration-none">
-            <div className="logo-icon-box" style={{ background: 'linear-gradient(135deg, #0ea5e9, #10b981)' }}>
+            <div className="logo-icon-box">
               <i className="fa-solid fa-compass-drafting" />
             </div>
-            <h2>Contributor</h2>
+            <div>
+              <h2>TravelAI</h2>
+              <span className="role-sidebar-badge">Creator Studio</span>
+            </div>
           </Link>
           <button
             type="button"
@@ -74,6 +77,7 @@ export default function ContributorLayout({
           </button>
         </div>
 
+        <div className="sidebar-section-label">Studio</div>
         <NavLink to="/contributor/dashboard" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-gauge" />
           <span>Dashboard</span>
@@ -104,6 +108,7 @@ export default function ContributorLayout({
           <span>Destination Videos</span>
         </NavLink>
 
+        <div className="sidebar-section-label">Submission Status</div>
         <NavLink to="/contributor/approvals/pending" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-hourglass-half" />
           <span>Pending Approvals</span>
@@ -119,6 +124,7 @@ export default function ContributorLayout({
           <span>Rejected Submissions</span>
         </NavLink>
 
+        <div className="sidebar-section-label">Account</div>
         <NavLink to="/contributor/profile" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-user-gear" />
           <span>Profile</span>

@@ -213,11 +213,19 @@ public class DestinationController {
     public ResponseEntity<?> rateDestination(
             @PathVariable Integer id,
             @RequestBody Map<String, Object> body) {
-        Object ratingObj = body.get("rating");
+        Object ratingObj = body != null ? body.get("rating") : null;
         if (ratingObj == null) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Rating value is required."));
         }
-        double rating = Double.parseDouble(ratingObj.toString());
+        double rating;
+        try {
+            rating = Double.parseDouble(ratingObj.toString().trim());
+        } catch (NumberFormatException e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Rating must be a valid number between 1 and 5."));
+        }
+        if (Double.isNaN(rating) || Double.isInfinite(rating) || rating < 1.0 || rating > 5.0) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Rating must be between 1 and 5."));
+        }
         DestinationDTO updated = destinationService.rateDestination(id, rating);
         if (updated == null) {
             return ResponseEntity.notFound().build();

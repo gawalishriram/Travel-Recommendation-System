@@ -62,6 +62,7 @@ export const destinationService = {
     apiRequest(`/destinations/${id}/view`, {
       method: 'POST',
       token,
+      skipCacheInvalidation: true,
     }),
 
   getSimilar: (id) => apiRequest(`/destinations/${id}/similar`, { cacheTtlMs: 30000 }),

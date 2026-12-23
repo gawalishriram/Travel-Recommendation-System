@@ -9,8 +9,8 @@ export const recommendationService = {
     }),
 
   getPersonalizedFeed: (token) =>
-    apiRequest('/recommendations/personalized', { token }),
+    apiRequest('/recommendations/personalized', { token, cacheTtlMs: 30000 }),
 
   getSections: (token) =>
-    apiRequest('/recommendations/sections', { token }),
+    apiRequest('/recommendations/sections', { token, cacheTtlMs: 30000 }),
 };

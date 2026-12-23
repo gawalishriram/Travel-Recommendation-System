@@ -1396,3 +1396,123 @@ textarea:focus-visible,
     font-size: 1.85rem;
   }
 }
+
+/* =========================================================
+   ROLE-DISTINCT PORTAL THEMES (Cohesive TravelAI Identity)
+   ========================================================= */
+.role-sidebar-badge {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.78;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.sidebar-section-label {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  padding: 12px 14px 4px;
+  opacity: 0.55;
+  color: inherit;
+}
+
+/* --- Admin Console: Executive Dark Slate + Indigo --- */
+.role-admin .sidebar {
+  background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  color: #e2e8f0;
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+}
+.role-admin .logo-icon-box {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  color: #fff;
+}
+.role-admin .sidebar a.active {
+  background: rgba(99, 102, 241, 0.24);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #818cf8;
+}
+.role-admin .topbar {
+  border-bottom: 2px solid #e0e7ff;
+}
+
+/* --- Traveler Portal: Bright, Airy Light Ocean-Blue --- */
+.role-traveler .sidebar {
+  background: #ffffff;
+  color: #334155;
+  border-right: 1px solid #e2e8f0;
+  box-shadow: 2px 0 18px rgba(15, 23, 42, 0.04);
+}
+.role-traveler .sidebar .logo h2 {
+  color: #0f172a;
+}
+.role-traveler .role-sidebar-badge {
+  color: #0284c7;
+  opacity: 1;
+}
+.role-traveler .role-close-btn {
+  color: #475569;
+}
+.role-traveler .logo-icon-box {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #fff;
+}
+.role-traveler .sidebar a {
+  color: #475569;
+}
+.role-traveler .sidebar a:hover {
+  background: #f0f9ff;
+  color: #0369a1;
+}
+.role-traveler .sidebar a.active {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 #0284c7;
+}
+.role-traveler .sidebar-section-label {
+  color: #64748b;
+  opacity: 1;
+}
+.role-traveler .sidebar-logout-btn {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+.role-traveler .sidebar-logout-btn:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.role-traveler .topbar {
+  background: #f8fbff;
+  border-bottom: 2px solid #bae6fd;
+}
+.role-traveler .dashboard-page {
+  background: #f8fafc;
+}
+
+/* --- Contributor Studio: Deep Emerald / Teal Creator Theme --- */
+.role-contributor .sidebar {
+  background: linear-gradient(180deg, #064e3b 0%, #0f766e 100%);
+  color: #ecfdf5;
+  border-right: 1px solid rgba(167, 243, 208, 0.16);
+}
+.role-contributor .logo-icon-box {
+  background: linear-gradient(135deg, #10b981, #14b8a6);
+  color: #fff;
+}
+.role-contributor .sidebar a:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.role-contributor .sidebar a.active {
+  background: rgba(16, 185, 129, 0.28);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #6ee7b7;
+}
+.role-contributor .topbar {
+  border-bottom: 2px solid #a7f3d0;
+}

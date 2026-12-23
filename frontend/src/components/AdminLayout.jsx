@@ -51,7 +51,7 @@ export default function AdminLayout({
   };
 
   return (
-    <div>
+    <div className="role-admin">
       <aside
         className={`sidebar ${sidebarOpen ? 'active' : ''} ${desktopCollapsed ? 'desktop-collapsed' : ''}`}
         id="adminSidebar"
@@ -62,7 +62,10 @@ export default function AdminLayout({
             <div className="logo-icon-box">
               <i className="fa-solid fa-shield-halved" />
             </div>
-            <h2>TravelAI</h2>
+            <div>
+              <h2>TravelAI</h2>
+              <span className="role-sidebar-badge">Admin Console</span>
+            </div>
           </div>
           <button
             type="button"
@@ -77,11 +80,13 @@ export default function AdminLayout({
           </button>
         </div>
 
+        <div className="sidebar-section-label">Overview</div>
         <NavLink to="/admin/dashboard" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-chart-line" />
           <span>Overview</span>
         </NavLink>
 
+        <div className="sidebar-section-label">Users</div>
         <NavLink to="/admin/users" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-users" />
           <span>Manage Travelers</span>
@@ -92,6 +97,7 @@ export default function AdminLayout({
           <span>Manage Contributors</span>
         </NavLink>
 
+        <div className="sidebar-section-label">Catalog &amp; Moderation</div>
         <NavLink to="/admin/destinations" end onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-location-dot" />
           <span>Manage Destinations</span>
@@ -117,6 +123,7 @@ export default function AdminLayout({
           <span>Video Moderation</span>
         </NavLink>
 
+        <div className="sidebar-section-label">Commerce &amp; Support</div>
         <NavLink to="/admin/bookings" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-ticket" />
           <span>Manage Bookings</span>
@@ -142,6 +149,7 @@ export default function AdminLayout({
           <span>Support Inquiries</span>
         </NavLink>
 
+        <div className="sidebar-section-label">System</div>
         <NavLink to="/admin/notifications" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-bell" />
           <span>Notifications</span>
@@ -149,7 +157,7 @@ export default function AdminLayout({
 
         <NavLink to="/admin/reports" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-chart-pie" />
-          <span>Reports & Analytics</span>
+          <span>Reports &amp; Analytics</span>
         </NavLink>
 
         <NavLink to="/admin/audit-logs" onClick={() => setSidebarOpen(false)}>

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +50,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = "adminDashboard", key = "'summary'")
     public AdminDashboardResponse getDashboardSummary() {
         AdminDashboardResponse resp = new AdminDashboardResponse();
 
@@ -59,17 +61,13 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         long totalDestinations = destinationRepository.count();
         long approvedDestinations = destinationRepository.countByApprovalStatusAndActiveTrue(ApprovalStatus.APPROVED);
         long pendingDestinations = destinationRepository.countByApprovalStatus(ApprovalStatus.PENDING)
-                + destinationRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc().stream()
-                        .filter(d -> d.getApprovalStatus() != ApprovalStatus.PENDING)
-                        .count();
+                + destinationRepository.countByHasPendingUpdateTrueAndApprovalStatusNot(ApprovalStatus.PENDING);
         long rejectedDestinations = destinationRepository.countByApprovalStatus(ApprovalStatus.REJECTED);
 
         long totalPackages = packageRepository.count();
         long approvedPackages = packageRepository.countByApprovalStatusAndActiveTrue(ApprovalStatus.APPROVED);
         long pendingPackages = packageRepository.countByApprovalStatus(ApprovalStatus.PENDING)
-                + packageRepository.findByHasPendingUpdateTrueOrderByUpdatedAtDesc().stream()
-                        .filter(p -> p.getApprovalStatus() != ApprovalStatus.PENDING)
-                        .count();
+                + packageRepository.countByHasPendingUpdateTrueAndApprovalStatusNot(ApprovalStatus.PENDING);
 
         long totalBookings = bookingRepository.count();
         long confirmedBookings = bookingRepository.countByStatus(BookingStatus.CONFIRMED);
@@ -85,9 +83,8 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         long otherGenderCount = Math.max(0, totalUsers - maleCount - femaleCount);
 
         List<UserAdminResponse> loggedInUsers = userRepository
-                .findByLastLoginAtIsNotNullOrderByLastLoginAtDesc()
+                .findTop10ByLastLoginAtIsNotNullOrderByLastLoginAtDesc()
                 .stream()
-                .limit(10)
                 .map(this::toUserAdminResponse)
                 .toList();
 

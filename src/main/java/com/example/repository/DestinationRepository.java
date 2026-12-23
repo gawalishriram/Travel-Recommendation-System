@@ -27,6 +27,8 @@ public interface DestinationRepository extends JpaRepository<Destination, Intege
 
     long countByApprovalStatusAndActiveTrue(ApprovalStatus status);
 
+    long countByHasPendingUpdateTrueAndApprovalStatusNot(ApprovalStatus status);
+
     @EntityGraph(attributePaths = {"createdBy"})
     List<Destination> findByCreatedBy_UserIdOrderByCreatedAtDesc(Integer userId);
 

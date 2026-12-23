@@ -8,11 +8,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+
+import com.example.config.CacheConfig;
 
 import com.example.dto.ReviewDTO;
 import com.example.dto.ReviewImageDTO;
@@ -57,6 +65,12 @@ public class ReviewServiceImpl implements ReviewService {
     private final NotificationService notificationService;
     private final MediaStorageService mediaStorageService;
     private final ModerationAuditService moderationAuditService;
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
 
     public ReviewServiceImpl(
             ReviewRepository reviewRepository,
@@ -280,6 +294,7 @@ public class ReviewServiceImpl implements ReviewService {
             img.setDisplayOrder(order++);
             reviewImageRepository.save(img);
         }
+        evictCaches(CacheConfig.RECENT_REVIEWS);
         return toDTO(review);
     }
 
@@ -298,6 +313,7 @@ public class ReviewServiceImpl implements ReviewService {
         }
         mediaStorageService.deleteLocalMediaIfManaged(img.getImageUrl());
         reviewImageRepository.delete(img);
+        evictCaches(CacheConfig.RECENT_REVIEWS);
         if (isAdmin) {
             moderationAuditService.record(
                     actorId,
@@ -433,6 +449,7 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.RECENT_REVIEWS, key = "'top10'")
     public List<ReviewDTO> getRecentPublicReviews() {
         return toDTOList(reviewRepository.findTop10ByOrderByCreatedAtDesc());
     }
@@ -566,6 +583,36 @@ public class ReviewServiceImpl implements ReviewService {
         Double avg = reviewRepository.findAverageRatingByDestinationId(destination.getDestinationId());
         destination.setRating(avg != null ? Math.round(avg * 10.0) / 10.0 : 0.0);
         destinationRepository.save(destination);
+        // Only invalidate caches affected by review ratings & recent public reviews
+        evictCaches(
+                CacheConfig.PUBLIC_DESTINATIONS,
+                CacheConfig.PUBLIC_DISCOVERY_SECTIONS,
+                CacheConfig.RECENT_REVIEWS
+        );
+    }
+
+    private void evictCaches(String... cacheNames) {
+        if (cacheManager == null || cacheNames == null || cacheNames.length == 0) {
+            return;
+        }
+        Runnable clearAction = () -> {
+            for (String name : cacheNames) {
+                Cache cache = cacheManager.getCache(name);
+                if (cache != null) {
+                    cache.clear();
+                }
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    clearAction.run();
+                }
+            });
+        } else {
+            clearAction.run();
+        }
     }
 
     private List<ReviewDTO> toDTOList(List<Review> reviews) {

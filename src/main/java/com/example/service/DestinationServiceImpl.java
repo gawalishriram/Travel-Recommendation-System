@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -75,6 +77,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = "publicDestinations", key = "'all'")
     public List<DestinationDTO> getAllDestinations() {
         return convertToDTOs(destinationRepository
                 .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED));
@@ -135,6 +138,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO createDestination(DestinationDTO dto, Integer actorUserId, boolean isAdmin) {
         Destination destination = new Destination();
         applyFields(destination, dto);
@@ -189,6 +193,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO updateDestinationWithActor(
             Integer id, DestinationDTO dto, Integer actorUserId, boolean isAdmin) {
         Destination existing = destinationRepository.findById(id).orElse(null);
@@ -246,12 +251,14 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public void deleteDestination(Integer id) {
         destinationRepository.deleteById(id);
     }
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public void deleteDestinationWithActor(Integer id, Integer actorUserId, boolean isAdmin) {
         Destination existing = destinationRepository.findById(id)
                 .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
@@ -268,6 +275,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO approveDestination(Integer id, Integer adminId) {
         Destination dest = destinationRepository.findById(id)
                 .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
@@ -307,6 +315,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO rejectDestination(Integer id, Integer adminId, String reason) {
         if (reason == null || reason.isBlank()) {
             throw new BadRequestException("Rejection reason is required.");
@@ -340,6 +349,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO toggleDestinationActive(Integer id, boolean active) {
         Destination dest = destinationRepository.findById(id)
                 .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
@@ -627,18 +637,24 @@ public class DestinationServiceImpl implements DestinationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = "destinationFilters", key = "'all'")
     public Map<String, List<String>> getAvailableFilterOptions() {
         List<Destination> approved = destinationRepository
                 .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED);
         Set<String> categories = new LinkedHashSet<>();
         Set<String> seasons = new LinkedHashSet<>();
+        Set<String> countries = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        Set<String> states = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Destination d : approved) {
             if (d.getCategory() != null && !d.getCategory().isBlank()) categories.add(d.getCategory().trim());
             if (d.getSeason() != null && !d.getSeason().isBlank()) seasons.add(d.getSeason().trim());
+            if (d.getCountry() != null && !d.getCountry().isBlank()) countries.add(d.getCountry().trim());
+            if (d.getState() != null && !d.getState().isBlank()) states.add(d.getState().trim());
         }
         return Map.of(
-                "countries", destinationRepository.findDistinctApprovedCountries(),
-                "states", destinationRepository.findDistinctApprovedStates(),
+                "countries", new ArrayList<>(countries),
+                "states", new ArrayList<>(states),
                 "categories", new ArrayList<>(categories),
                 "seasons", new ArrayList<>(seasons)
         );
@@ -646,6 +662,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "publicDiscoverySections"}, allEntries = true)
     public DestinationDTO rateDestination(Integer id, Double rating) {
         if (rating == null || rating < 1.0 || rating > 5.0) {
             throw new IllegalArgumentException("Rating must be between 1.0 and 5.0");

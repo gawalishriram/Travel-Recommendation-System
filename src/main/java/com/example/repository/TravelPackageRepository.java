@@ -31,6 +31,8 @@ public interface TravelPackageRepository extends JpaRepository<TravelPackage, In
 
     long countByApprovalStatusAndActiveTrue(ApprovalStatus status);
 
+    long countByHasPendingUpdateTrueAndApprovalStatusNot(ApprovalStatus status);
+
     @EntityGraph(attributePaths = {"destination", "createdBy"})
     List<TravelPackage> findByHasPendingUpdateTrueOrderByUpdatedAtDesc();
 

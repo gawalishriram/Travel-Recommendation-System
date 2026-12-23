@@ -12,6 +12,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +51,12 @@ public class RecommendationServiceImpl implements RecommendationService {
     private final UserSearchHistoryRepository searchHistoryRepository;
     private final RecentlyViewedRepository recentlyViewedRepository;
     private final TravelPackageService packageService;
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
 
     public RecommendationServiceImpl(
             DestinationRepository destinationRepository,
@@ -120,10 +129,22 @@ public class RecommendationServiceImpl implements RecommendationService {
     @Override
     @Transactional(readOnly = true)
     public Map<String, List<DestinationDTO>> getDiscoverySections(Integer userId) {
+        if (userId == null && cacheManager != null) {
+            Cache cache = cacheManager.getCache("publicDiscoverySections");
+            if (cache != null) {
+                @SuppressWarnings("unchecked")
+                Map<String, List<DestinationDTO>> cached = cache.get("anonymous", Map.class);
+                if (cached != null) {
+                    return cached;
+                }
+            }
+        }
+
+        // Single query for all approved destinations (reused across all sections)
         List<Destination> approved = destinationRepository
                 .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED);
 
-        List<DestinationDTO> recommended = getPersonalizedFeed(userId).stream().limit(6).toList();
+        List<DestinationDTO> recommended = getPersonalizedFeedFromCandidates(userId, approved).stream().limit(6).toList();
 
         List<Destination> trendingEntities = approved.stream()
                 .sorted(Comparator
@@ -174,12 +195,47 @@ public class RecommendationServiceImpl implements RecommendationService {
         sections.put("trending", trending);
         sections.put("budgetFriendly", budgetFriendly);
         sections.put("weekendGetaways", weekendGetaways);
+
+        if (userId == null && cacheManager != null) {
+            Cache cache = cacheManager.getCache("publicDiscoverySections");
+            if (cache != null) {
+                cache.put("anonymous", sections);
+            }
+        }
         return sections;
+    }
+
+    private List<DestinationDTO> getPersonalizedFeedFromCandidates(Integer userId, List<Destination> candidates) {
+        User user = userId != null ? userRepository.findById(userId).orElse(null) : null;
+        RecommendationRequest derived = new RecommendationRequest();
+
+        if (user != null) {
+            derived.setBudget(user.getPreferredBudget());
+            derived.setCategory(user.getPreferredCategory());
+            derived.setSeason(user.getPreferredSeason());
+            derived.setPreferredLocation(user.getPreferredLocation());
+            derived.setDurationDays(user.getPreferredDurationDays());
+
+            List<UserSearchHistory> recent = searchHistoryRepository.findTop10ByUser_UserIdOrderByCreatedAtDesc(userId);
+            if (!recent.isEmpty()) {
+                UserSearchHistory latest = recent.get(0);
+                if (derived.getCategory() == null) derived.setCategory(latest.getCategory());
+                if (derived.getSeason() == null) derived.setSeason(latest.getSeason());
+                if (derived.getBudget() == null) derived.setBudget(latest.getMaxBudget());
+                if (derived.getDurationDays() == null) derived.setDurationDays(latest.getDurationDays());
+            }
+        }
+
+        return scoreAndRank(derived, user, false, candidates).stream().limit(12).toList();
     }
 
     private List<DestinationDTO> scoreAndRank(RecommendationRequest req, User user, boolean includePackages) {
         List<Destination> candidates = destinationRepository
                 .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED);
+        return scoreAndRank(req, user, includePackages, candidates);
+    }
+
+    private List<DestinationDTO> scoreAndRank(RecommendationRequest req, User user, boolean includePackages, List<Destination> candidates) {
 
         Set<String> wishlistCategories = new HashSet<>();
         Set<Integer> bookedDestinationIds = new HashSet<>();

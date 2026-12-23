@@ -107,13 +107,13 @@ export default function HomePage({ publicHome = false }) {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [destinations, setDestinations] = useState([]);
   const [sections, setSections] = useState(null);
   const [packages, setPackages] = useState([]);
   const [recentlyViewed, setRecentlyViewed] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [favoriteIds, setFavoriteIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('trending');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
@@ -127,10 +127,10 @@ export default function HomePage({ publicHome = false }) {
       setLoading(true);
       const token = isUserAuthenticated ? user?.token : null;
 
-      const [destRes, secRes, pkgRes, revRes, recentRes, favRes] = await Promise.allSettled([
-        destinationService.getAll(),
+      // Optimized: single discovery sections call (no full destination dump) + only 3 packages
+      const [secRes, pkgRes, revRes, recentRes, favRes] = await Promise.allSettled([
         recommendationService.getSections(token),
-        packageService.getAll(),
+        packageService.getPaginated({ page: 0, size: 3 }),
         reviewService.getRecentPublic(),
         token ? destinationService.getRecentlyViewed(token) : Promise.resolve([]),
         token ? wishlistService.getWishlist(token) : Promise.resolve([]),
@@ -138,10 +138,14 @@ export default function HomePage({ publicHome = false }) {
 
       if (!active) return;
 
-      const destList = destRes.status === 'fulfilled' && Array.isArray(destRes.value) ? destRes.value : [];
-      setDestinations(destList);
       setSections(secRes.status === 'fulfilled' && secRes.value ? secRes.value : null);
-      setPackages(pkgRes.status === 'fulfilled' && Array.isArray(pkgRes.value) ? pkgRes.value : []);
+      const pkgVal = pkgRes.status === 'fulfilled' ? pkgRes.value : null;
+      const pkgList = Array.isArray(pkgVal?.content)
+        ? pkgVal.content
+        : Array.isArray(pkgVal)
+        ? pkgVal
+        : [];
+      setPackages(pkgList);
       setReviews(revRes.status === 'fulfilled' && Array.isArray(revRes.value) ? revRes.value : []);
       setRecentlyViewed(recentRes.status === 'fulfilled' && Array.isArray(recentRes.value) ? recentRes.value : []);
       if (favRes.status === 'fulfilled' && Array.isArray(favRes.value)) {
@@ -171,34 +175,37 @@ export default function HomePage({ publicHome = false }) {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const popularDestinations = useMemo(() => destinations.slice(0, 3), [destinations]);
-
   const trendingDestinations = useMemo(
-    () =>
-      (sections?.trending?.length > 0
-        ? sections.trending
-        : [...destinations].sort((a, b) => (b.popularityScore || 0) - (a.popularityScore || 0) || (b.rating || 0) - (a.rating || 0))
-      ).slice(0, 3),
-    [sections, destinations]
+    () => (sections?.trending || []).slice(0, 6),
+    [sections]
   );
 
   const recommendedDestinations = useMemo(
-    () =>
-      (sections?.recommendedForYou?.length > 0
-        ? sections.recommendedForYou
-        : [...destinations].sort((a, b) => (b.rating || 0) - (a.rating || 0))
-      ).slice(0, 3),
-    [sections, destinations]
+    () => (sections?.recommendedForYou || []).slice(0, 6),
+    [sections]
   );
 
   const budgetDestinations = useMemo(
-    () =>
-      (sections?.budgetFriendly?.length > 0
-        ? sections.budgetFriendly
-        : [...destinations].filter((d) => d.budget != null).sort((a, b) => Number(a.budget) - Number(b.budget))
-      ).slice(0, 3),
-    [sections, destinations]
+    () => (sections?.budgetFriendly || []).slice(0, 6),
+    [sections]
   );
+
+  const weekendDestinations = useMemo(
+    () => (sections?.weekendGetaways || []).slice(0, 6),
+    [sections]
+  );
+
+  const discoveryTabs = useMemo(
+    () => [
+      { id: 'trending', label: 'Trending Now', icon: 'fa-fire', items: trendingDestinations, cta: '/destinations?sortBy=popularity' },
+      { id: 'recommended', label: isUserAuthenticated ? 'For You' : 'Top Rated', icon: 'fa-sparkles', items: recommendedDestinations, cta: '/trip-finder' },
+      { id: 'budget', label: 'Budget-Friendly', icon: 'fa-wallet', items: budgetDestinations, cta: '/destinations?sortBy=price_asc' },
+      { id: 'weekend', label: 'Weekend Escapes', icon: 'fa-compass', items: weekendDestinations, cta: '/destinations?category=Weekend%20Getaways' },
+    ],
+    [trendingDestinations, recommendedDestinations, budgetDestinations, weekendDestinations, isUserAuthenticated]
+  );
+
+  const currentTab = discoveryTabs.find((t) => t.id === activeTab) || discoveryTabs[0];
 
   const handleToggleWishlist = async (destId) => {
     if (!isUserAuthenticated) {
@@ -237,17 +244,26 @@ export default function HomePage({ publicHome = false }) {
 
   const content = (
     <>
-      {/* BLUE-AND-WHITE TRAVEL HERO */}
-      <section
-        className="position-relative text-white py-5 rounded-bottom-4 overflow-hidden"
-        style={{
-          backgroundImage:
-            "linear-gradient(135deg, rgba(15, 23, 42, 0.72) 0%, rgba(29, 78, 216, 0.65) 100%), url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1600&q=80')",
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
-      >
-        <div className="container py-lg-5">
+      {/* BLUE-AND-WHITE TRAVEL HERO (with priority img for faster LCP) */}
+      <section className="position-relative text-white py-5 rounded-bottom-4 overflow-hidden">
+        <img
+          src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1600&q=80"
+          alt=""
+          aria-hidden="true"
+          fetchPriority="high"
+          decoding="sync"
+          className="position-absolute top-0 start-0 w-100 h-100"
+          style={{ objectFit: 'cover', zIndex: 0 }}
+        />
+        <div
+          aria-hidden="true"
+          className="position-absolute top-0 start-0 w-100 h-100"
+          style={{
+            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.72) 0%, rgba(29, 78, 216, 0.65) 100%)',
+            zIndex: 1,
+          }}
+        />
+        <div className="container py-lg-5 position-relative" style={{ zIndex: 2 }}>
           <div className="row justify-content-center text-center">
             <div className="col-lg-10">
               <span className="badge bg-white text-primary fw-semibold rounded-pill px-3 py-2 mb-3 shadow-sm">
@@ -391,27 +407,48 @@ export default function HomePage({ publicHome = false }) {
           </section>
         )}
 
-        {/* POPULAR DESTINATIONS */}
+        {/* TABBED DISCOVERY SHOWCASE (Replaces 4 repetitive stacked rows) */}
         <section className="mb-5">
-          <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+          <div className="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-3">
             <div>
-              <h2 className="fw-bold mb-1">Popular Destinations</h2>
-              <p className="text-muted mb-0">Handpicked approved destinations loved by travelers</p>
+              <h2 className="fw-bold mb-1">Explore Destinations</h2>
+              <p className="text-muted mb-0">Handpicked approved destinations tailored to your style and budget</p>
             </div>
-            <Link to="/destinations" className="btn btn-outline-primary rounded-pill btn-sm px-3">
+            <Link to={currentTab.cta} className="btn btn-outline-primary rounded-pill btn-sm px-3">
               View All <i className="fa-solid fa-arrow-right ms-1" />
             </Link>
           </div>
+
+          <div className="d-flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Destination collections">
+            {discoveryTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`btn btn-sm rounded-pill px-3 py-2 fw-semibold ${
+                  activeTab === tab.id
+                    ? 'btn-primary shadow-sm'
+                    : 'btn-light border text-dark'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon} me-1`} />
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           {loading ? (
-            <SkeletonGrid count={3} />
-          ) : popularDestinations.length === 0 ? (
+            <SkeletonGrid count={6} />
+          ) : currentTab.items.length === 0 ? (
             <div className="bg-white rounded-4 p-4 text-center text-muted border">
-              No approved destinations available yet.
+              No approved destinations available in this collection yet.
             </div>
           ) : (
             <div className="row g-4">
-              {popularDestinations.map((d) => (
-                <div key={d.destinationId} className="col-md-6 col-lg-4">
+              {currentTab.items.map((d) => (
+                <div key={`${currentTab.id}-${d.destinationId}`} className="col-md-6 col-lg-4">
                   <DestinationCard
                     item={d}
                     isFav={favoriteIds.has(d.destinationId)}
@@ -424,90 +461,33 @@ export default function HomePage({ publicHome = false }) {
           )}
         </section>
 
-        {/* TRENDING DESTINATIONS */}
-        {trendingDestinations.length > 0 && (
-          <section className="mb-5">
-            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
-              <div>
-                <h2 className="fw-bold mb-1">Trending Destinations</h2>
-                <p className="text-muted mb-0">Most booked and highest rated spots right now</p>
-              </div>
-              <Link to="/destinations?sortBy=popularity" className="btn btn-outline-primary rounded-pill btn-sm px-3">
-                Explore Trending
-              </Link>
+        {/* HOW TRAVELAI WORKS */}
+        <section className="mb-5">
+          <div className="bg-white rounded-4 border p-4 p-lg-5 shadow-sm">
+            <div className="text-center mb-4">
+              <h2 className="fw-bold mb-1">Plan Smarter with TravelAI</h2>
+              <p className="text-muted mb-0">From discovery to confirmed itinerary in three simple steps</p>
             </div>
-            <div className="row g-4">
-              {trendingDestinations.map((d) => (
-                <div key={`trend-${d.destinationId}`} className="col-md-6 col-lg-4">
-                  <DestinationCard
-                    item={d}
-                    isFav={favoriteIds.has(d.destinationId)}
-                    onToggleWishlist={handleToggleWishlist}
-                    showWishlistBtn={isUserAuthenticated}
-                  />
+            <div className="row g-4 text-center">
+              {[
+                { icon: 'fa-compass', title: 'Discover & Filter', desc: 'Search approved destinations by season, budget, rating, and interactive maps.' },
+                { icon: 'fa-route', title: 'Plan Your Trip', desc: 'Save wishlists, compare curated packages, and build day-by-day shareable itineraries.' },
+                { icon: 'fa-shield-halved', title: 'Book Securely', desc: 'Confirm trips with live availability, Razorpay checkout, and verified traveler reviews.' },
+              ].map((step) => (
+                <div key={step.title} className="col-md-4">
+                  <div
+                    className="rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center mb-3"
+                    style={{ width: 52, height: 52 }}
+                  >
+                    <i className={`fa-solid ${step.icon} fs-5`} />
+                  </div>
+                  <h6 className="fw-bold mb-1">{step.title}</h6>
+                  <p className="text-muted small mb-0">{step.desc}</p>
                 </div>
               ))}
             </div>
-          </section>
-        )}
-
-        {/* RECOMMENDED FOR YOU */}
-        {recommendedDestinations.length > 0 && (
-          <section className="mb-5">
-            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
-              <div>
-                <h2 className="fw-bold mb-1">
-                  {isUserAuthenticated ? 'Recommended For You' : 'Recommended Destinations'}
-                </h2>
-                <p className="text-muted mb-0">
-                  Matched by budget, interests, travel season, duration, and ratings
-                </p>
-              </div>
-              <Link to="/trip-finder" className="btn btn-primary rounded-pill btn-sm px-3">
-                Open Trip Finder
-              </Link>
-            </div>
-            <div className="row g-4">
-              {recommendedDestinations.map((d) => (
-                <div key={`rec-${d.destinationId}`} className="col-md-6 col-lg-4">
-                  <DestinationCard
-                    item={d}
-                    isFav={favoriteIds.has(d.destinationId)}
-                    onToggleWishlist={handleToggleWishlist}
-                    showWishlistBtn={isUserAuthenticated}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* BUDGET-FRIENDLY TRIPS */}
-        {budgetDestinations.length > 0 && (
-          <section className="mb-5">
-            <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
-              <div>
-                <h2 className="fw-bold mb-1">Budget-Friendly Trips</h2>
-                <p className="text-muted mb-0">Memorable escapes designed for lighter budgets</p>
-              </div>
-              <Link to="/destinations?sortBy=price_asc" className="btn btn-outline-primary rounded-pill btn-sm px-3">
-                Lowest Budget First
-              </Link>
-            </div>
-            <div className="row g-4">
-              {budgetDestinations.map((d) => (
-                <div key={`bud-${d.destinationId}`} className="col-md-6 col-lg-4">
-                  <DestinationCard
-                    item={d}
-                    isFav={favoriteIds.has(d.destinationId)}
-                    onToggleWishlist={handleToggleWishlist}
-                    showWishlistBtn={isUserAuthenticated}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+          </div>
+        </section>
 
         {/* POPULAR TRAVEL PACKAGES */}
         <section className="mb-5">

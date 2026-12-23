@@ -49,22 +49,25 @@ export default function UserLayout({
   };
 
   return (
-    <div className="has-mobile-bottom-nav">
+    <div className="role-traveler has-mobile-bottom-nav">
       <aside
         className={`sidebar ${sidebarOpen ? 'active' : ''} ${desktopCollapsed ? 'desktop-collapsed' : ''}`}
         id="userSidebar"
         aria-label="Traveler Navigation"
       >
         <div className="logo justify-content-between">
-          <Link to="/home" className="d-flex align-items-center gap-2 text-white text-decoration-none">
+          <Link to="/home" className="d-flex align-items-center gap-2 text-decoration-none">
             <div className="logo-icon-box">
               <i className="fa-solid fa-plane-departure" />
             </div>
-            <h2>TravelAI</h2>
+            <div>
+              <h2>TravelAI</h2>
+              <span className="role-sidebar-badge">Traveler Portal</span>
+            </div>
           </Link>
           <button
             type="button"
-            className="btn btn-link text-white p-1"
+            className="btn btn-link p-1 role-close-btn"
             onClick={() => {
               if (window.innerWidth <= 1024) setSidebarOpen(false);
               else setDesktopCollapsed(true);
@@ -75,6 +78,7 @@ export default function UserLayout({
           </button>
         </div>
 
+        <div className="sidebar-section-label">Explore</div>
         <NavLink to="/home" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-house" />
           <span>Home</span>
@@ -95,6 +99,7 @@ export default function UserLayout({
           <span>Travel Packages</span>
         </NavLink>
 
+        <div className="sidebar-section-label">My Trips</div>
         <NavLink to="/trip-finder" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-wand-magic-sparkles" />
           <span>Trip Finder</span>
@@ -115,9 +120,15 @@ export default function UserLayout({
           <span>Bookings &amp; Payments</span>
         </NavLink>
 
+        <div className="sidebar-section-label">Account &amp; Help</div>
         <NavLink to="/profile" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-user" />
           <span>My Profile</span>
+        </NavLink>
+
+        <NavLink to="/contact" onClick={() => setSidebarOpen(false)}>
+          <i className="fa-solid fa-headset" />
+          <span>Support &amp; Inquiries</span>
         </NavLink>
 
         <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
