@@ -289,19 +289,21 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
           </div>
           {itineraries.map((it, idx) => (
             <div key={idx} className="p-3 rounded-3 bg-light border mb-2">
-              <div className="row g-2">
-                <div className="col-4 col-md-2">
+              <div className="row g-2 align-items-center">
+                <div className="col-3 col-md-2">
                   <input
                     type="number"
+                    min={1}
                     className="form-control form-control-sm"
                     placeholder="Day #"
+                    aria-label="Day number"
                     value={it.dayNumber}
                     onChange={(e) =>
                       setItineraries((prev) => prev.map((x, i) => (i === idx ? { ...x, dayNumber: e.target.value } : x)))
                     }
                   />
                 </div>
-                <div className="col-8 col-md-5">
+                <div className="col-9 col-md-5">
                   <input
                     type="text"
                     className="form-control form-control-sm"
@@ -327,14 +329,15 @@ export default function PackageFormPage({ mode = 'CONTRIBUTOR' }) {
                   <button
                     type="button"
                     className="btn btn-outline-danger btn-sm"
+                    aria-label="Remove day"
                     onClick={() => setItineraries((prev) => prev.filter((_, i) => i !== idx))}
                   >
                     ×
                   </button>
                 </div>
                 <div className="col-12">
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     className="form-control form-control-sm"
                     placeholder="Day description & activities"
                     value={it.description}

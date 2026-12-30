@@ -64,7 +64,7 @@ export default function NotificationBell({ token }) {
     <div className="position-relative">
       <button
         type="button"
-        className="btn btn-light border rounded-pill position-relative px-3 py-2"
+        className="btn btn-light border rounded-circle position-relative d-inline-flex align-items-center justify-content-center notification-bell-btn"
         onClick={toggleOpen}
         aria-label="Notifications"
       >

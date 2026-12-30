@@ -312,17 +312,19 @@ textarea {
 
 @media (max-width: 575.98px) {
   .topbar {
-    padding: 10px 12px;
-    min-height: 60px;
+    padding: 8px 12px;
+    min-height: 58px;
     gap: 8px;
   }
   .topbar h3 {
-    font-size: 1rem !important;
+    font-size: 0.96rem !important;
+    line-height: 1.25;
   }
   .menu-btn {
-    width: 38px;
-    height: 38px;
-    font-size: 16px;
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+    border-radius: 10px;
   }
   .dashboard-page {
     padding: 14px 12px;
@@ -1650,18 +1652,78 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 
+/* Language selector & notification bell sizing */
+.lang-selector-select {
+  width: auto;
+  min-height: 34px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0.25rem 1.85rem 0.25rem 0.7rem;
+  background-position: right 0.55rem center;
+}
+
+.lang-selector-compact {
+  max-width: 112px;
+}
+
+.notification-bell-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.topbar > div:first-child {
+  min-width: 0;
+}
+
+.topbar > div:last-child {
+  flex-shrink: 0;
+}
+
+@media (max-width: 575.98px) {
+  .lang-selector-compact {
+    max-width: 82px;
+    min-height: 34px !important;
+    font-size: 0.74rem;
+    padding: 0.2rem 1.55rem 0.2rem 0.55rem;
+    background-position: right 0.4rem center;
+  }
+  .notification-bell-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.88rem;
+  }
+  .admin-profile-pill {
+    padding: 2px;
+    border-radius: 999px;
+  }
+  .topbar {
+    flex-wrap: nowrap;
+  }
+}
+
 @media (max-width: 420px) {
   .topbar {
-    flex-wrap: wrap;
-    padding: 10px 10px;
-    gap: 8px;
+    flex-wrap: nowrap;
+    padding: 8px 10px;
+    gap: 6px;
   }
   .topbar > div:first-child {
     min-width: 0;
-    flex: 1 1 160px;
+    flex: 1 1 auto;
   }
   .topbar > div:last-child {
-    margin-left: auto;
-    gap: 6px !important;
+    flex-shrink: 0;
+    gap: 5px !important;
+  }
+  .topbar h3 {
+    font-size: 0.9rem !important;
+  }
+  .lang-selector-compact {
+    max-width: 74px;
+    font-size: 0.72rem;
+    padding: 0.18rem 1.35rem 0.18rem 0.48rem;
+    background-position: right 0.35rem center;
   }
 }
