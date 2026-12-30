@@ -180,11 +180,19 @@ public class RecommendationServiceImpl implements RecommendationService {
                 .limit(6)
                 .toList();
 
+        List<Destination> topRatedEntities = approved.stream()
+                .sorted(Comparator
+                        .comparing((Destination d) -> d.getRating() != null ? d.getRating() : 0.0, Comparator.reverseOrder())
+                        .thenComparing(d -> d.getPopularityScore() != null ? d.getPopularityScore() : 0, Comparator.reverseOrder()))
+                .limit(6)
+                .toList();
+
         List<Destination> allNeeded = new ArrayList<>();
         allNeeded.addAll(trendingEntities);
         allNeeded.addAll(budgetEntities);
         allNeeded.addAll(weekendEntities);
         allNeeded.addAll(latestEntities);
+        allNeeded.addAll(topRatedEntities);
         BatchMeta meta = loadBatchMeta(allNeeded);
 
         List<DestinationDTO> trending = trendingEntities.stream()
@@ -199,6 +207,9 @@ public class RecommendationServiceImpl implements RecommendationService {
         List<DestinationDTO> latest = latestEntities.stream()
                 .map(d -> toDTO(d, null, null, 1, false, meta))
                 .toList();
+        List<DestinationDTO> topRated = topRatedEntities.stream()
+                .map(d -> toDTO(d, null, null, 1, false, meta))
+                .toList();
 
         Map<String, List<DestinationDTO>> sections = new LinkedHashMap<>();
         sections.put("recommendedForYou", recommended);
@@ -206,6 +217,7 @@ public class RecommendationServiceImpl implements RecommendationService {
         sections.put("budgetFriendly", budgetFriendly);
         sections.put("weekendGetaways", weekendGetaways);
         sections.put("latest", latest);
+        sections.put("topRated", topRated);
 
         if (userId == null && cacheManager != null) {
             Cache cache = cacheManager.getCache("publicDiscoverySections");
@@ -313,6 +325,9 @@ public class RecommendationServiceImpl implements RecommendationService {
             }
         }
 
+        String groupType = normalize(req.getGroupType());
+        BatchMeta candidateMeta = loadBatchMeta(candidates);
+
         List<ScoredDestination> scored = new ArrayList<>();
         for (Destination d : candidates) {
             if (!keyword.isEmpty() && !matchesKeyword(d, keyword)) {
@@ -325,13 +340,18 @@ public class RecommendationServiceImpl implements RecommendationService {
             double seasonScore = computeSeasonScore(d, prefSeason);
             double durationLocScore = computeDurationAndLocationScore(d, prefDuration, prefLocation, originCoords);
 
-            double ratingBoost = d.getRating() != null ? Math.min(5.0, d.getRating()) * 1.2 : 0.0;
+            int reviewCount = candidateMeta.reviewCounts().getOrDefault(d.getDestinationId(), 0);
+            double ratingBoost = computeRatingQualityBoost(d.getRating(), reviewCount);
+            double groupBoost = computeGroupFitBoost(d, groupType);
+            double freshnessBoost = computeFreshnessBoost(d);
 
             double weighted = (0.35 * budgetScore)
                     + (0.30 * interestScore)
                     + (0.20 * seasonScore)
                     + (0.15 * durationLocScore)
-                    + ratingBoost;
+                    + ratingBoost
+                    + groupBoost
+                    + freshnessBoost;
 
             if (bookedDestinationIds.contains(d.getDestinationId())) {
                 weighted = Math.max(0, weighted - 3.0);
@@ -342,7 +362,7 @@ public class RecommendationServiceImpl implements RecommendationService {
             String explanation = buildExplanation(
                     d, budgetScore, interestScore, seasonScore, durationLocScore,
                     maxBudget, travelers, prefCategory, interestSet, prefSeason, prefLocation,
-                    startingLoc, distanceKm, wishlistCategories, viewedCategories);
+                    startingLoc, distanceKm, wishlistCategories, viewedCategories, groupType, groupBoost);
 
             scored.add(new ScoredDestination(d, finalScore, explanation, distanceKm));
         }
@@ -354,10 +374,9 @@ public class RecommendationServiceImpl implements RecommendationService {
                                 Comparator.reverseOrder()))
                 .toList();
 
-        BatchMeta meta = loadBatchMeta(sorted.stream().map(ScoredDestination::destination).toList());
         return sorted.stream()
                 .map(sd -> {
-                    DestinationDTO dto = toDTO(sd.destination(), sd.score(), sd.explanation(), travelers, includePackages, meta);
+                    DestinationDTO dto = toDTO(sd.destination(), sd.score(), sd.explanation(), travelers, includePackages, candidateMeta);
                     dto.setDistanceKm(sd.distanceKm());
                     if (includePackages) {
                         dto.setMatchingPackages(pkgCache.getOrDefault(sd.destination().getDestinationId(), List.of()));
@@ -503,7 +522,9 @@ public class RecommendationServiceImpl implements RecommendationService {
             String startingLoc,
             Double distanceKm,
             Set<String> wishlistCategories,
-            Set<String> viewedCategories) {
+            Set<String> viewedCategories,
+            String groupType,
+            double groupBoost) {
         List<String> reasons = new ArrayList<>();
         if (interestScore >= 85 && d.getCategory() != null) {
             if (!prefCategory.isEmpty() && !"any".equalsIgnoreCase(prefCategory)) {
@@ -531,10 +552,65 @@ public class RecommendationServiceImpl implements RecommendationService {
         if (durationScore >= 85 && d.getTypicalDurationDays() != null) {
             reasons.add("fits a ~" + d.getTypicalDurationDays() + "-day trip");
         }
+        if (groupBoost >= 2.0 && groupType != null && !groupType.isBlank()) {
+            reasons.add("suits " + groupType.toLowerCase() + " travelers");
+        }
         if (reasons.isEmpty()) {
             return "Recommended based on traveler ratings, popularity, and trip compatibility.";
         }
         return "Recommended because it " + String.join(", ", reasons) + ".";
+    }
+
+    private double computeRatingQualityBoost(Double rawRating, long reviewCount) {
+        if (rawRating == null || rawRating <= 0.0) {
+            return 0.0;
+        }
+        double clamped = Math.min(5.0, rawRating);
+        // Bayesian confidence weighting: prevents a single 5-star review from outranking
+        // consistently high-rated destinations with multiple verified reviews.
+        double weightedRating = reviewCount > 0
+                ? ((clamped * reviewCount) + (3.6 * 2.0)) / (reviewCount + 2.0)
+                : clamped * 0.85;
+        return Math.min(6.0, weightedRating * 1.2);
+    }
+
+    private double computeGroupFitBoost(Destination d, String groupType) {
+        if (groupType == null || groupType.isBlank()) {
+            return 0.0;
+        }
+        String g = groupType.toLowerCase();
+        String combined = (safeLower(d.getCategory()) + " " + safeLower(d.getHighlights()) + " " + safeLower(d.getActivities()) + " " + safeLower(d.getDescription()));
+        if ("family".equals(g)) {
+            if (combined.contains("family") || combined.contains("lake") || combined.contains("park") || combined.contains("heritage") || combined.contains("temple") || combined.contains("beach")) {
+                return 3.5;
+            }
+        } else if ("couple".equals(g)) {
+            if (combined.contains("couple") || combined.contains("romantic") || combined.contains("sunset") || combined.contains("hill") || combined.contains("resort") || combined.contains("beach")) {
+                return 3.5;
+            }
+        } else if ("solo".equals(g)) {
+            if (combined.contains("solo") || combined.contains("trek") || combined.contains("adventure") || combined.contains("backpack") || combined.contains("cafe")) {
+                return 3.5;
+            }
+        } else if ("friends".equals(g)) {
+            if (combined.contains("friends") || combined.contains("adventure") || combined.contains("camp") || combined.contains("night") || combined.contains("beach") || combined.contains("trek")) {
+                return 3.5;
+            }
+        }
+        return 0.0;
+    }
+
+    private double computeFreshnessBoost(Destination d) {
+        if (d.getCreatedAt() == null) {
+            return 0.0;
+        }
+        long ageMs = System.currentTimeMillis() - d.getCreatedAt().getTime();
+        long thirtyDaysMs = 30L * 24L * 60L * 60L * 1000L;
+        return ageMs >= 0 && ageMs <= thirtyDaysMs ? 1.5 : 0.0;
+    }
+
+    private String safeLower(String val) {
+        return val == null ? "" : val.toLowerCase();
     }
 
     private void recordSearchHistory(User user, RecommendationRequest req) {

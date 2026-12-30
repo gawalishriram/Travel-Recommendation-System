@@ -354,6 +354,64 @@ export default function DirectionsPanel({
                 )}
               </div>
 
+              {/* Ola/Uber-inspired Estimated Transport Expenses */}
+              <div className="mt-3 pt-2 border-top">
+                <div className="row g-2 small">
+                  {mode === 'driving' ? (
+                    <>
+                      <div className="col-sm-6">
+                        <div className="p-2 rounded-3 bg-light border">
+                          <div className="text-muted" style={{ fontSize: '0.74rem' }}>
+                            <i className="fa-solid fa-taxi text-warning me-1" />
+                            Est. Cab / Ride-Share
+                          </div>
+                          <div className="fw-bold text-dark">
+                            ₹{Math.round(50 + Number(activeRoute.distanceKm) * 14).toLocaleString('en-IN')} – ₹
+                            {Math.round(80 + Number(activeRoute.distanceKm) * 20).toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="col-sm-6">
+                        <div className="p-2 rounded-3 bg-light border">
+                          <div className="text-muted" style={{ fontSize: '0.74rem' }}>
+                            <i className="fa-solid fa-gas-pump text-primary me-1" />
+                            Est. Self-Drive Fuel
+                          </div>
+                          <div className="fw-bold text-dark">
+                            ₹{Math.round(Number(activeRoute.distanceKm) * 7.5).toLocaleString('en-IN')} – ₹
+                            {Math.round(Number(activeRoute.distanceKm) * 10.5).toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  ) : mode === 'cycling' ? (
+                    <div className="col-12">
+                      <div className="p-2 rounded-3 bg-light border">
+                        <span className="text-muted me-2">
+                          <i className="fa-solid fa-bicycle text-success me-1" />
+                          Est. Bike / Cycle Rental:
+                        </span>
+                        <span className="fw-bold text-dark">₹0 (own cycle) – ₹250 / day</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="col-12">
+                      <div className="p-2 rounded-3 bg-light border">
+                        <span className="text-muted me-2">
+                          <i className="fa-solid fa-person-walking text-success me-1" />
+                          Walking Expense:
+                        </span>
+                        <span className="fw-bold text-success">₹0 (Free)</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="text-muted mt-1" style={{ fontSize: '0.72rem' }}>
+                  <i className="fa-solid fa-circle-info me-1" />
+                  Estimated range based on route distance — not a live taxi booking.
+                </div>
+              </div>
+
               {routes.length > 1 && (
                 <div className="d-flex flex-wrap gap-1 mt-2 pt-2 border-top">
                   {routes.map((r, idx) => (

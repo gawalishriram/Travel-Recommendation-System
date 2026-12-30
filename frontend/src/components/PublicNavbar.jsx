@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import Avatar from './Avatar';
+import LanguageSelector from './LanguageSelector';
 import NotificationBell from './NotificationBell';
 
 export default function PublicNavbar() {
@@ -17,6 +19,7 @@ export default function PublicNavbar() {
     logoutAdmin,
   } = useAuth();
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const closeMenu = () => setMenuOpen(false);
@@ -67,7 +70,7 @@ export default function PublicNavbar() {
                 `px-3 py-2 rounded-pill small fw-semibold ${isActive ? 'bg-primary-subtle text-primary' : 'text-dark'}`
               }
             >
-              Home
+              {t('nav.home', 'Home')}
             </NavLink>
             <NavLink
               to="/destinations"
@@ -75,7 +78,7 @@ export default function PublicNavbar() {
                 `px-3 py-2 rounded-pill small fw-semibold ${isActive ? 'bg-primary-subtle text-primary' : 'text-dark'}`
               }
             >
-              Explore Destinations
+              {t('nav.explore', 'Explore Destinations')}
             </NavLink>
             <NavLink
               to="/packages"
@@ -83,7 +86,7 @@ export default function PublicNavbar() {
                 `px-3 py-2 rounded-pill small fw-semibold ${isActive ? 'bg-primary-subtle text-primary' : 'text-dark'}`
               }
             >
-              Travel Packages
+              {t('nav.packages', 'Travel Packages')}
             </NavLink>
 
             {isUserAuthenticated ? (
@@ -136,6 +139,7 @@ export default function PublicNavbar() {
           </div>
 
           <div className="d-none d-lg-flex align-items-center gap-2 flex-shrink-0">
+            <LanguageSelector compact />
             {isUserAuthenticated ? (
               <>
                 <NotificationBell token={user?.token} />
@@ -229,14 +233,18 @@ export default function PublicNavbar() {
 
         {menuOpen && (
           <div className="d-lg-none pt-3 pb-2 border-top mt-2 d-flex flex-column gap-2">
+            <div className="d-flex justify-content-between align-items-center px-1 pb-1">
+              <span className="small text-muted fw-semibold">{t('nav.language', 'Language')}</span>
+              <LanguageSelector compact />
+            </div>
             <Link to="/" onClick={closeMenu} className="btn btn-light text-start fw-semibold rounded-3">
-              Home
+              {t('nav.home', 'Home')}
             </Link>
             <Link to="/destinations" onClick={closeMenu} className="btn btn-light text-start fw-semibold rounded-3">
-              Explore Destinations
+              {t('nav.explore', 'Explore Destinations')}
             </Link>
             <Link to="/packages" onClick={closeMenu} className="btn btn-light text-start fw-semibold rounded-3">
-              Travel Packages
+              {t('nav.packages', 'Travel Packages')}
             </Link>
 
             {isUserAuthenticated ? (

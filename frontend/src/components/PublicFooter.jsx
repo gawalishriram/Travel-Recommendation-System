@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function PublicFooter() {
+  const { t } = useLanguage();
   return (
     <footer
       className="text-white mt-5 pt-5 pb-4"
@@ -29,22 +31,22 @@ export default function PublicFooter() {
             <ul className="list-unstyled d-flex flex-column gap-2 small">
               <li>
                 <Link to="/" className="text-white text-opacity-75">
-                  Home
+                  {t('nav.home', 'Home')}
                 </Link>
               </li>
               <li>
                 <Link to="/destinations" className="text-white text-opacity-75">
-                  Explore Destinations
+                  {t('nav.explore', 'Explore Destinations')}
                 </Link>
               </li>
               <li>
                 <Link to="/packages" className="text-white text-opacity-75">
-                  Travel Packages
+                  {t('nav.packages', 'Travel Packages')}
                 </Link>
               </li>
               <li>
                 <Link to="/trip-finder" className="text-white text-opacity-75">
-                  Trip Finder
+                  {t('nav.tripFinder', 'Trip Finder')}
                 </Link>
               </li>
             </ul>

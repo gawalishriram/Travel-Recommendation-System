@@ -25,8 +25,17 @@ public class RecommendationRequest {
 
     private List<String> interests;
     private String keyword;
+    private String groupType;
 
     public RecommendationRequest() {
+    }
+
+    public String getGroupType() {
+        return groupType;
+    }
+
+    public void setGroupType(String groupType) {
+        this.groupType = groupType;
     }
 
     public BigDecimal getBudget() {

@@ -7,6 +7,7 @@ import { recommendationService } from '../services/recommendationService';
 import { reviewService } from '../services/reviewService';
 import { wishlistService } from '../services/wishlistService';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import MobileBottomNav from '../components/MobileBottomNav';
 import PublicFooter from '../components/PublicFooter';
@@ -104,6 +105,7 @@ function DestinationCard({ item, isFav, onToggleWishlist, showWishlistBtn = fals
 
 export default function HomePage({ publicHome = false }) {
   const { user, isUserAuthenticated } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -235,15 +237,27 @@ export default function HomePage({ publicHome = false }) {
     [sections]
   );
 
+  const topRatedDestinations = useMemo(
+    () =>
+      (
+        sections?.topRated ||
+        [...(sections?.trending || []), ...(sections?.recommendedForYou || [])]
+          .filter((d, i, arr) => arr.findIndex((x) => x.destinationId === d.destinationId) === i)
+          .sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0))
+      ).slice(0, 6),
+    [sections]
+  );
+
   const discoveryTabs = useMemo(
     () => [
-      { id: 'trending', label: 'Trending Now', icon: 'fa-fire', items: trendingDestinations, cta: '/destinations?sortBy=popularity' },
-      { id: 'latest', label: 'Newly Added', icon: 'fa-bolt', items: latestDestinations, cta: '/destinations?sortBy=newest' },
-      { id: 'recommended', label: isUserAuthenticated ? 'For You' : 'Top Rated', icon: 'fa-sparkles', items: recommendedDestinations, cta: '/trip-finder' },
-      { id: 'budget', label: 'Budget-Friendly', icon: 'fa-wallet', items: budgetDestinations, cta: '/destinations?sortBy=price_asc' },
-      { id: 'weekend', label: 'Weekend Escapes', icon: 'fa-compass', items: weekendDestinations, cta: '/destinations?category=Weekend%20Getaways' },
+      { id: 'trending', label: t('home.tabs.trending', 'Trending Now'), icon: 'fa-fire', items: trendingDestinations, cta: '/destinations?sortBy=popularity' },
+      { id: 'latest', label: t('home.tabs.latest', 'Newly Added'), icon: 'fa-bolt', items: latestDestinations, cta: '/destinations?sortBy=newest' },
+      { id: 'topRated', label: t('home.tabs.topRated', 'Top Rated'), icon: 'fa-star', items: topRatedDestinations, cta: '/destinations?sortBy=rating' },
+      { id: 'recommended', label: isUserAuthenticated ? t('home.tabs.recommended', 'For You') : t('home.tabs.recommended', 'Recommended'), icon: 'fa-sparkles', items: recommendedDestinations, cta: '/trip-finder' },
+      { id: 'budget', label: t('home.tabs.budget', 'Budget-Friendly'), icon: 'fa-wallet', items: budgetDestinations, cta: '/destinations?sortBy=price_asc' },
+      { id: 'weekend', label: t('home.tabs.weekend', 'Weekend Escapes'), icon: 'fa-compass', items: weekendDestinations, cta: '/destinations?category=Weekend%20Getaways' },
     ],
-    [trendingDestinations, latestDestinations, recommendedDestinations, budgetDestinations, weekendDestinations, isUserAuthenticated]
+    [trendingDestinations, latestDestinations, topRatedDestinations, recommendedDestinations, budgetDestinations, weekendDestinations, isUserAuthenticated, t]
   );
 
   const currentTab = discoveryTabs.find((t) => t.id === activeTab) || discoveryTabs[0];
@@ -309,14 +323,16 @@ export default function HomePage({ publicHome = false }) {
             <div className="col-lg-10">
               <span className="badge bg-white text-primary fw-semibold rounded-pill px-3 py-2 mb-3 shadow-sm">
                 <i className="fa-solid fa-compass me-1" />
-                Verified Destinations & Curated Travel Packages
+                {t('hero.badge', 'Verified Destinations & Curated Travel Packages')}
               </span>
               <h1 className="display-5 fw-bold mb-3">
-                Discover Your Next Adventure
+                {t('hero.title', 'Discover Your Next Adventure')}
               </h1>
               <p className="lead text-white mb-4 mx-auto opacity-90" style={{ maxWidth: 680 }}>
-                Search approved destinations, explore nearby getaways on an interactive map, compare
-                verified travel packages, and book securely with Razorpay.
+                {t(
+                  'hero.subtitle',
+                  'Search approved destinations, explore nearby getaways on an interactive map, compare verified travel packages, and book securely with Razorpay.'
+                )}
               </p>
 
               {/* SEARCH BAR WITH LIVE SUGGESTIONS */}
@@ -418,11 +434,11 @@ export default function HomePage({ publicHome = false }) {
               <div className="d-flex flex-wrap justify-content-center gap-3 mt-4">
                 <Link to="/destinations" className="btn btn-light text-primary fw-semibold rounded-pill px-4 py-2 shadow-sm">
                   <i className="fa-solid fa-earth-americas me-2" />
-                  Explore All Destinations
+                  {t('hero.exploreAll', 'Explore All Destinations')}
                 </Link>
                 <Link to="/trip-finder" className="btn btn-outline-light fw-semibold rounded-pill px-4 py-2">
                   <i className="fa-solid fa-wand-magic-sparkles me-2" />
-                  Smart Trip Finder
+                  {t('hero.smartFinder', 'Smart Trip Finder')}
                 </Link>
               </div>
             </div>
@@ -462,11 +478,13 @@ export default function HomePage({ publicHome = false }) {
         <section className="mb-5">
           <div className="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-3">
             <div>
-              <h2 className="fw-bold mb-1">Explore Destinations</h2>
-              <p className="text-muted mb-0">Handpicked approved destinations tailored to your style and budget</p>
+              <h2 className="fw-bold mb-1">{t('home.exploreTitle', 'Explore Destinations')}</h2>
+              <p className="text-muted mb-0">
+                {t('home.exploreSubtitle', 'Handpicked approved destinations tailored to your style and budget')}
+              </p>
             </div>
             <Link to={currentTab.cta} className="btn btn-outline-primary rounded-pill btn-sm px-3">
-              View All <i className="fa-solid fa-arrow-right ms-1" />
+              {t('home.viewAll', 'View All')} <i className="fa-solid fa-arrow-right ms-1" />
             </Link>
           </div>
 
@@ -496,7 +514,7 @@ export default function HomePage({ publicHome = false }) {
                 <div className="alert alert-info d-flex align-items-center gap-2 rounded-4 mb-3" role="status">
                   <span className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
                   <span className="small fw-semibold">
-                    Waking up TravelAI server... This may take up to a minute on the first visit.
+                    {t('home.wakingUp', 'Waking up TravelAI server... This may take up to a minute on the first visit.')}
                   </span>
                 </div>
               )}
@@ -505,14 +523,14 @@ export default function HomePage({ publicHome = false }) {
           ) : loadError ? (
             <div className="bg-white rounded-4 p-4 text-center border border-danger-subtle">
               <i className="fa-solid fa-cloud-exclamation text-danger fs-3 mb-2 d-block" />
-              <p className="fw-semibold text-dark mb-1">Could not load destinations</p>
+              <p className="fw-semibold text-dark mb-1">{t('home.loadErrorTitle', 'Could not load destinations')}</p>
               <p className="text-muted small mb-3">{loadError}</p>
               <button
                 type="button"
                 className="btn btn-primary btn-sm rounded-pill px-4"
                 onClick={() => loadHomeData({ active: true })}
               >
-                <i className="fa-solid fa-rotate-right me-1" /> Retry
+                <i className="fa-solid fa-rotate-right me-1" /> {t('home.retry', 'Retry')}
               </button>
             </div>
           ) : currentTab.items.length === 0 ? (

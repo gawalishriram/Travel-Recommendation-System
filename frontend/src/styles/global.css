@@ -1,3 +1,19 @@
+:root {
+  --ta-primary: #2563eb;
+  --ta-primary-dark: #1d4ed8;
+  --ta-accent: #0ea5e9;
+  --ta-surface: #ffffff;
+  --ta-bg: #f5f7fb;
+  --ta-border: #e2e8f0;
+  --ta-text: #0f172a;
+  --ta-muted: #64748b;
+  --ta-radius-sm: 10px;
+  --ta-radius-md: 16px;
+  --ta-radius-lg: 22px;
+  --ta-shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --ta-shadow-md: 0 10px 28px rgba(15, 23, 42, 0.09);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1515,4 +1531,107 @@ textarea:focus-visible,
 }
 .role-contributor .topbar {
   border-bottom: 2px solid #a7f3d0;
+}
+
+/* =========================================================
+   MODERN STEPPER WIZARD, NEARBY DISCOVERY & RESPONSIVE POLISH
+   ========================================================= */
+.wizard-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wizard-step-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ta-border);
+  background: var(--ta-surface);
+  color: var(--ta-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 40px;
+  transition: all 0.2s ease;
+}
+
+.wizard-step-btn:hover {
+  border-color: var(--ta-primary);
+  color: var(--ta-primary);
+}
+
+.wizard-step-btn.active {
+  background: var(--ta-primary);
+  border-color: var(--ta-primary);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.wizard-step-btn.completed {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.nearby-cat-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nearby-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--ta-border);
+  background: var(--ta-surface);
+  color: var(--ta-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-height: 36px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.nearby-cat-pill.active {
+  background: var(--ta-primary);
+  border-color: var(--ta-primary);
+  color: #ffffff;
+}
+
+.transport-mode-card {
+  border: 1px solid var(--ta-border);
+  border-radius: var(--ta-radius-sm);
+  padding: 10px 12px;
+  background: var(--ta-surface);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.transport-mode-card.active {
+  border-color: var(--ta-primary);
+  background: #eff6ff;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.12);
+}
+
+@media (max-width: 575.98px) {
+  .nearby-cat-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nearby-cat-pill {
+    flex-shrink: 0;
+  }
+  .btn,
+  .form-control,
+  .form-select {
+    min-height: 40px;
+  }
 }

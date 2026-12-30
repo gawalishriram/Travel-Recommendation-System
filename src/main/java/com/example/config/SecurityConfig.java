@@ -87,6 +87,8 @@ public class SecurityConfig {
                     "/api/routes/**",
                     "/weather/**",
                     "/api/weather/**",
+                    "/nearby-places/**",
+                    "/api/nearby-places/**",
                     "/itineraries/share/**",
                     "/api/itineraries/share/**",
                     "/destinations",

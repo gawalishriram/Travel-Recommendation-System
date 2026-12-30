@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminRoute, ContributorRoute, UserRoute } from './components/ProtectedRoute';
 
@@ -111,11 +112,12 @@ function RouteMeta() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <RouteMeta />
-          <Suspense fallback={<RouteLoader />}>
+    <LanguageProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <RouteMeta />
+            <Suspense fallback={<RouteLoader />}>
             <Routes>
               {/* Public & Adaptive Discovery Routes */}
               <Route path="/" element={<HomePage publicHome />} />
@@ -196,5 +198,6 @@ export default function App() {
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>
+    </LanguageProvider>
   );
 }

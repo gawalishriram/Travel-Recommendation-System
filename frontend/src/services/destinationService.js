@@ -32,6 +32,19 @@ export const destinationService = {
       cacheTtlMs: 300000,
     }),
 
+  getNearbyPlaces: ({ lat, lng, category = 'restaurants', radiusMeters }, requestOptions = {}) => {
+    const query = new URLSearchParams({
+      lat: String(lat),
+      lng: String(lng),
+      category: String(category),
+    });
+    if (radiusMeters) query.set('radiusMeters', String(radiusMeters));
+    return apiRequest(`/nearby-places?${query.toString()}`, {
+      cacheTtlMs: 300000,
+      ...requestOptions,
+    });
+  },
+
   getDirections: ({ originLat, originLng, destLat, destLng, mode = 'driving', alternatives = true }) => {
     const query = new URLSearchParams({
       originLat: String(originLat),

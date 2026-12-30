@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import LanguageSelector from './LanguageSelector';
 import NotificationBell from './NotificationBell';
 
 export default function AdminLayout({
@@ -205,6 +206,7 @@ export default function AdminLayout({
           </div>
 
           <div className="d-flex align-items-center gap-2 flex-shrink-0">
+            <LanguageSelector compact />
             <NotificationBell token={admin?.token} />
             <div className="admin-profile-pill" title={`${adminName} (Administrator)`}>
               <div

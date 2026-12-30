@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Avatar from './Avatar';
+import LanguageSelector from './LanguageSelector';
 import MobileBottomNav from './MobileBottomNav';
 import NotificationBell from './NotificationBell';
 
@@ -161,6 +162,7 @@ export default function UserLayout({
           </div>
 
           <div className="d-flex align-items-center gap-2 flex-shrink-0">
+            <LanguageSelector compact />
             <NotificationBell token={user?.token} />
             <Link
               to="/"

@@ -4,6 +4,7 @@ import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../service
 import { recommendationService } from '../services/recommendationService';
 import { wishlistService } from '../services/wishlistService';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { SkeletonGrid } from '../components/SkeletonCard';
 import TravelerAdaptiveShell from '../components/TravelerAdaptiveShell';
@@ -24,10 +25,12 @@ const INTEREST_TAGS = ['Trekking', 'Beaches', 'Heritage', 'Temple & Culture', 'P
 
 export default function RecommendationsPage() {
   const { user, isUserAuthenticated } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
 
   const [startingLocation, setStartingLocation] = useState('');
   const [category, setCategory] = useState('Any');
+  const [groupType, setGroupType] = useState('');
   const [budget, setBudget] = useState('35000');
   const [durationDays, setDurationDays] = useState('');
   const [numberOfTravelers, setNumberOfTravelers] = useState('2');
@@ -65,6 +68,7 @@ export default function RecommendationsPage() {
           category,
           travelType: category,
           season,
+          groupType: groupType || null,
           durationDays: durationDays ? Number(durationDays) : null,
           numberOfTravelers: numberOfTravelers ? Number(numberOfTravelers) : 1,
           interests,
@@ -182,6 +186,17 @@ export default function RecommendationsPage() {
             </div>
 
             <div className="col-md-4 col-lg-3">
+              <label className="form-label small fw-semibold">{t('tripFinder.groupType', 'Travel Group')}</label>
+              <select className="form-select" value={groupType} onChange={(e) => setGroupType(e.target.value)}>
+                <option value="">{t('tripFinder.groups.any', 'Any Group')}</option>
+                <option value="solo">{t('tripFinder.groups.solo', 'Solo Traveler')}</option>
+                <option value="couple">{t('tripFinder.groups.couple', 'Couple')}</option>
+                <option value="family">{t('tripFinder.groups.family', 'Family')}</option>
+                <option value="friends">{t('tripFinder.groups.friends', 'Friends')}</option>
+              </select>
+            </div>
+
+            <div className="col-md-4 col-lg-3">
               <label className="form-label small fw-semibold">Travel Season</label>
               <select className="form-select" value={season} onChange={(e) => setSeason(e.target.value)}>
                 {SEASONS.map((s) => (
@@ -190,7 +205,7 @@ export default function RecommendationsPage() {
               </select>
             </div>
 
-            <div className="col-md-8 col-lg-6">
+            <div className="col-md-4 col-lg-3">
               <label className="form-label small fw-semibold">Keyword (Optional)</label>
               <input
                 type="text"
@@ -204,7 +219,7 @@ export default function RecommendationsPage() {
             <div className="col-lg-3 d-flex align-items-end">
               <button type="submit" className="btn btn-primary w-100 fw-semibold py-2" disabled={loading}>
                 <i className="fa-solid fa-wand-magic-sparkles me-2" />
-                {loading ? 'Finding Best Matches...' : 'Find Matching Trips'}
+                {loading ? 'Finding Best Matches...' : t('tripFinder.findBtn', 'Find Matching Trips')}
               </button>
             </div>
 

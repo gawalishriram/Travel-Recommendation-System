@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../services/api';
 import { bookingService } from '../services/bookingService';
 import { destinationService } from '../services/destinationService';
+import { itineraryService } from '../services/itineraryService';
 import { mediaService } from '../services/mediaService';
 import { packageService } from '../services/packageService';
 import { reviewService } from '../services/reviewService';
@@ -14,6 +15,7 @@ import { useToast } from '../context/ToastContext';
 import AlertBanner from '../components/AlertBanner';
 import DestinationMap from '../components/DestinationMap';
 import DirectionsPanel from '../components/DirectionsPanel';
+import ExploreNearbyPanel from '../components/ExploreNearbyPanel';
 import TravelerAdaptiveShell from '../components/TravelerAdaptiveShell';
 
 const STAR_LABELS = {
@@ -494,6 +496,34 @@ export default function DestinationDetailsPage() {
                   <i className={`fa-${isFavorite ? 'solid' : 'regular'} fa-heart me-2`} />
                   {isFavorite ? 'Saved in Wishlist' : 'Add to Wishlist'}
                 </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!isUserAuthenticated || !user?.token) {
+                      showToast('Sign in as a traveler to add destinations to your Trip Planner.', 'warning');
+                      navigate(`/login?redirect=/destinations/${destination.destinationId}`);
+                      return;
+                    }
+                    try {
+                      await itineraryService.create(
+                        {
+                          title: `${destination.name} Trip`,
+                          notes: `Planned from ${destination.name} details page`,
+                          destinationIds: [destination.destinationId],
+                        },
+                        user.token
+                      );
+                      showToast(`Added "${destination.name}" to a new Trip Planner itinerary!`, 'success');
+                      navigate('/trip-planner');
+                    } catch (err) {
+                      showToast(err?.message || 'Could not add to Trip Planner.', 'error');
+                    }
+                  }}
+                  className="btn btn-outline-primary rounded-pill px-4"
+                >
+                  <i className="fa-solid fa-route me-2" />
+                  Add to Trip Planner
+                </button>
                 {packages.length > 0 && (
                   <a href="#packagesSection" className="btn btn-primary rounded-pill px-4">
                     View Packages ({packages.length})
@@ -767,6 +797,21 @@ export default function DestinationDetailsPage() {
                 </div>
               </div>
             </div>
+
+            {/* EXPLORE NEARBY PLACES (OpenStreetMap Overpass) */}
+            <ExploreNearbyPanel
+              destination={destination}
+              onDirectionsToPlace={(place) => {
+                if (place?.latitude != null && place?.longitude != null) {
+                  setRouteOrigin({
+                    lat: Number(place.latitude),
+                    lng: Number(place.longitude),
+                    label: place.name,
+                  });
+                  showToast(`Origin set to "${place.name}". Click Route & Fare Estimator above to view directions.`, 'info');
+                }
+              }}
+            />
 
             {/* DESTINATION VIDEO GALLERY (Lazy Loaded Player) */}
             {videos.length > 0 && (
