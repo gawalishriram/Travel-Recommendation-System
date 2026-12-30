@@ -1620,18 +1620,48 @@ textarea:focus-visible,
 }
 
 @media (max-width: 575.98px) {
-  .nearby-cat-scroll {
+  .nearby-cat-scroll,
+  .wizard-stepper {
     flex-wrap: nowrap;
     overflow-x: auto;
     padding-bottom: 6px;
     -webkit-overflow-scrolling: touch;
   }
-  .nearby-cat-pill {
+  .nearby-cat-pill,
+  .wizard-step-btn {
     flex-shrink: 0;
   }
   .btn,
   .form-control,
   .form-select {
     min-height: 40px;
+  }
+}
+
+/* Full mobile-to-laptop safety across Admin, Traveler & Contributor portals */
+.admin-kpi-grid > *,
+.contributor-kpi-grid > *,
+.traveler-kpi-grid > *,
+.dashboard-page > * {
+  min-width: 0;
+}
+
+.table-responsive thead th {
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 10px 10px;
+    gap: 8px;
+  }
+  .topbar > div:first-child {
+    min-width: 0;
+    flex: 1 1 160px;
+  }
+  .topbar > div:last-child {
+    margin-left: auto;
+    gap: 6px !important;
   }
 }
