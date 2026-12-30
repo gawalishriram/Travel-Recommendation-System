@@ -122,7 +122,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/destinations/*/review", "/reviews/*").hasRole("USER")
                 .requestMatchers(HttpMethod.DELETE, "/reviews/*/images/*").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/reviews/my").hasRole("USER")
-                .requestMatchers(HttpMethod.POST, "/reviews/*/helpful", "/reviews/*/report").hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.POST, "/reviews/*/helpful", "/reviews/*/report").hasRole("USER")
+                .requestMatchers(HttpMethod.DELETE, "/reviews/*/helpful").hasRole("USER")
                 .requestMatchers(HttpMethod.POST, "/destinations/*/rate", "/destinations/rate/**").hasAnyRole("USER", "ADMIN")
 
                 // Contributor routes

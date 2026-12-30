@@ -669,6 +669,9 @@ export default function DestinationsPage() {
                           <span className="small fw-semibold text-nowrap">
                             <i className="fa-solid fa-star text-warning me-1" />
                             {Number(d.rating).toFixed(1)}
+                            {d.reviewCount > 0 && (
+                              <span className="text-muted fw-normal ms-1">({d.reviewCount})</span>
+                            )}
                           </span>
                         )}
                       </div>

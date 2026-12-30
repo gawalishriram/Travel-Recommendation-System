@@ -8,6 +8,7 @@ public class ReviewDTO {
     private Integer reviewId;
     private Integer userId;
     private String userName;
+    private String userProfileImageUrl;
     private Integer destinationId;
     private String destinationName;
     private Integer packageId;
@@ -20,6 +21,7 @@ public class ReviewDTO {
     private String aspectNotes;
     private Boolean verifiedVisit;
     private Integer helpfulCount;
+    private Boolean votedByCurrentUser;
     private Boolean reported;
     private Integer reportCount;
     private String reportReason;
@@ -71,6 +73,14 @@ public class ReviewDTO {
 
     public void setUserName(String userName) {
         this.userName = userName;
+    }
+
+    public String getUserProfileImageUrl() {
+        return userProfileImageUrl;
+    }
+
+    public void setUserProfileImageUrl(String userProfileImageUrl) {
+        this.userProfileImageUrl = userProfileImageUrl;
     }
 
     public Integer getDestinationId() {
@@ -167,6 +177,14 @@ public class ReviewDTO {
 
     public void setHelpfulCount(Integer helpfulCount) {
         this.helpfulCount = helpfulCount;
+    }
+
+    public Boolean getVotedByCurrentUser() {
+        return votedByCurrentUser;
+    }
+
+    public void setVotedByCurrentUser(Boolean votedByCurrentUser) {
+        this.votedByCurrentUser = votedByCurrentUser;
     }
 
     public Boolean getReported() {

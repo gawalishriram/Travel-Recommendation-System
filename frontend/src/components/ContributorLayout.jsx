@@ -78,6 +78,7 @@ export default function ContributorLayout({
           </button>
         </div>
 
+        <nav className="sidebar-nav" aria-label="Contributor navigation">
         <div className="sidebar-section-label">Studio</div>
         <NavLink to="/contributor/dashboard" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-gauge" />
@@ -130,11 +131,14 @@ export default function ContributorLayout({
           <i className="fa-solid fa-user-gear" />
           <span>Profile</span>
         </NavLink>
+        </nav>
 
-        <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
-          <i className="fa-solid fa-right-from-bracket" />
-          <span>Logout</span>
-        </button>
+        <div className="sidebar-footer">
+          <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
+            <i className="fa-solid fa-right-from-bracket" />
+            <span>Logout</span>
+          </button>
+        </div>
       </aside>
 
       <div

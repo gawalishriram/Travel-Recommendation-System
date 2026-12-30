@@ -29,6 +29,16 @@ public interface ReviewService {
 
     Map<String, Object> getReviewsForDestinationPage(Integer destinationId, String sortBy, int page, int size);
 
+    Map<String, Object> getReviewsForDestinationPage(
+            Integer destinationId,
+            String sortBy,
+            Integer rating,
+            Boolean recommended,
+            Boolean withPhotos,
+            Integer viewerUserId,
+            int page,
+            int size);
+
     Map<String, Object> getReviewSummaryForDestination(Integer destinationId);
 
     ReviewDTO addReviewImages(Integer userId, Integer reviewId, List<MultipartFile> files) throws IOException;
@@ -37,9 +47,13 @@ public interface ReviewService {
 
     Map<String, Object> toggleHelpfulVote(Integer reviewId, Integer userId);
 
+    Map<String, Object> removeHelpfulVote(Integer reviewId, Integer userId);
+
     ReviewDTO reportReview(Integer reviewId, Integer userId, String reason);
 
     ReviewDTO dismissReviewReport(Integer reviewId);
+
+    ReviewDTO dismissReviewReport(Integer reviewId, Integer adminId);
 
     List<ReviewDTO> getRecentPublicReviews();
 

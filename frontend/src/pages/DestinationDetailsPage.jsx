@@ -11,29 +11,27 @@ import { videoService } from '../services/videoService';
 import { wishlistService } from '../services/wishlistService';
 import { optimizeImageFiles } from '../utils/imageUtils';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import AlertBanner from '../components/AlertBanner';
+import Avatar from '../components/Avatar';
 import DestinationMap from '../components/DestinationMap';
 import DirectionsPanel from '../components/DirectionsPanel';
 import ExploreNearbyPanel from '../components/ExploreNearbyPanel';
 import TravelerAdaptiveShell from '../components/TravelerAdaptiveShell';
 
-const STAR_LABELS = {
-  1: '1 star – Poor experience',
-  2: '2 stars – Below expectations',
-  3: '3 stars – Average experience',
-  4: '4 stars – Very good experience',
-  5: '5 stars – Excellent experience',
-};
+const EXPERIENCE_TAG_KEYS = [
+  'naturalBeauty',
+  'cleanliness',
+  'food',
+  'safety',
+  'accessibility',
+  'accommodation',
+  'activities',
+  'valueForMoney',
+];
 
-const EMPTY_ASPECTS = {
-  naturalBeauty: '',
-  cleanliness: '',
-  accessibility: '',
-  accommodationFood: '',
-  safety: '',
-  activitiesExpenses: '',
-};
+const REPORT_REASON_KEYS = ['spam', 'fake', 'offensive', 'irrelevant', 'other'];
 
 function parseAspects(raw) {
   if (!raw) return null;
@@ -49,6 +47,7 @@ export default function DestinationDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, isUserAuthenticated } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
 
   const [destination, setDestination] = useState(null);
@@ -56,7 +55,11 @@ export default function DestinationDetailsPage() {
   const [reviews, setReviews] = useState([]);
   const [reviewSummary, setReviewSummary] = useState(null);
   const [reviewSort, setReviewSort] = useState('recent');
+  const [reviewFilterRating, setReviewFilterRating] = useState(null);
+  const [reviewFilterRecommended, setReviewFilterRecommended] = useState(null);
+  const [reviewFilterWithPhotos, setReviewFilterWithPhotos] = useState(false);
   const [reviewPage, setReviewPage] = useState(0);
+  const [reviewTotalFiltered, setReviewTotalFiltered] = useState(0);
   const [reviewHasMore, setReviewHasMore] = useState(false);
   const [loadingMoreReviews, setLoadingMoreReviews] = useState(false);
   const [videos, setVideos] = useState([]);
@@ -76,14 +79,13 @@ export default function DestinationDetailsPage() {
   const [loadError, setLoadError] = useState('');
   const [alert, setAlert] = useState(null);
 
-  // Review form state
+  // Review form state (no preselected star rating or recommendation)
   const [editingReviewId, setEditingReviewId] = useState(null);
-  const [selectedRating, setSelectedRating] = useState(5);
-  const [recommended, setRecommended] = useState(true);
+  const [selectedRating, setSelectedRating] = useState(0);
+  const [recommended, setRecommended] = useState(null);
   const [recommendationReason, setRecommendationReason] = useState('');
+  const [selectedTags, setSelectedTags] = useState([]);
   const [comment, setComment] = useState('');
-  const [aspects, setAspects] = useState(EMPTY_ASPECTS);
-  const [showAspects, setShowAspects] = useState(false);
   const [reviewPhotos, setReviewPhotos] = useState([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [lightboxState, setLightboxState] = useState(null);
@@ -91,20 +93,42 @@ export default function DestinationDetailsPage() {
 
   // Report modal state
   const [reportTarget, setReportTarget] = useState(null);
-  const [reportReason, setReportReason] = useState('Inappropriate or misleading content');
+  const [reportCategory, setReportCategory] = useState('spam');
+  const [reportReason, setReportReason] = useState('');
   const [reporting, setReporting] = useState(false);
 
-  const loadReviewsAndSummary = useCallback(async (sortMode = reviewSort, pageNum = 0, append = false) => {
-    const [revPageData, sumData] = await Promise.all([
-      reviewService.getPageForDestination(id, sortMode, pageNum, 6).catch(() => null),
-      reviewService.getSummaryForDestination(id).catch(() => null),
-    ]);
-    const list = Array.isArray(revPageData?.content) ? revPageData.content : [];
-    setReviews((prev) => (append ? [...prev, ...list] : list));
-    setReviewPage(pageNum);
-    setReviewHasMore(Boolean(revPageData && revPageData.last === false));
-    setReviewSummary(sumData);
-  }, [id, reviewSort]);
+  const loadReviewsAndSummary = useCallback(
+    async (overrides = {}, pageNum = 0, append = false) => {
+      const sortMode = overrides.sortBy ?? reviewSort;
+      const ratingFilter = overrides.rating !== undefined ? overrides.rating : reviewFilterRating;
+      const recFilter = overrides.recommended !== undefined ? overrides.recommended : reviewFilterRecommended;
+      const photosFilter = overrides.withPhotos !== undefined ? overrides.withPhotos : reviewFilterWithPhotos;
+      const [revPageData, sumData] = await Promise.all([
+        reviewService
+          .getPageForDestination(
+            id,
+            {
+              sortBy: sortMode,
+              rating: ratingFilter,
+              recommended: recFilter,
+              withPhotos: photosFilter,
+              page: pageNum,
+              size: 6,
+            },
+            user?.token
+          )
+          .catch(() => null),
+        reviewService.getSummaryForDestination(id).catch(() => null),
+      ]);
+      const list = Array.isArray(revPageData?.content) ? revPageData.content : [];
+      setReviews((prev) => (append ? [...prev, ...list] : list));
+      setReviewPage(pageNum);
+      setReviewTotalFiltered(Number(revPageData?.totalElements ?? list.length));
+      setReviewHasMore(Boolean(revPageData && revPageData.last === false));
+      if (sumData) setReviewSummary(sumData);
+    },
+    [id, reviewSort, reviewFilterRating, reviewFilterRecommended, reviewFilterWithPhotos, user?.token]
+  );
 
   const loadAll = useCallback(async (abortSignal) => {
     setLoading(true);
@@ -125,7 +149,7 @@ export default function DestinationDetailsPage() {
           },
         }),
         packageService.getByDestination(id).catch(() => []),
-        reviewService.getPageForDestination(id, reviewSort, 0, 6).catch(() => null),
+        reviewService.getPageForDestination(id, { sortBy: 'recent', page: 0, size: 6 }, user?.token).catch(() => null),
         reviewService.getSummaryForDestination(id).catch(() => null),
         videoService.getPublicForDestination(id).catch(() => []),
         destinationService.getSimilar(id).catch(() => []),
@@ -139,6 +163,7 @@ export default function DestinationDetailsPage() {
       setPackages(Array.isArray(pkgData) ? pkgData : []);
       setReviews(Array.isArray(revPageData?.content) ? revPageData.content : []);
       setReviewPage(0);
+      setReviewTotalFiltered(Number(revPageData?.totalElements ?? 0));
       setReviewHasMore(Boolean(revPageData && revPageData.last === false));
       setReviewSummary(sumData);
       setVideos(Array.isArray(videoData) ? videoData : []);
@@ -181,7 +206,7 @@ export default function DestinationDetailsPage() {
         setLoading(false);
       }
     }
-  }, [id, isUserAuthenticated, user?.token, reviewSort]);
+  }, [id, isUserAuthenticated, user?.token]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -191,14 +216,28 @@ export default function DestinationDetailsPage() {
 
   const handleSortChange = async (nextSort) => {
     setReviewSort(nextSort);
-    await loadReviewsAndSummary(nextSort, 0, false);
+    await loadReviewsAndSummary({ sortBy: nextSort }, 0, false);
+  };
+
+  const handleFilterChange = async (next) => {
+    if (next.rating !== undefined) setReviewFilterRating(next.rating);
+    if (next.recommended !== undefined) setReviewFilterRecommended(next.recommended);
+    if (next.withPhotos !== undefined) setReviewFilterWithPhotos(next.withPhotos);
+    await loadReviewsAndSummary(next, 0, false);
+  };
+
+  const clearReviewFilters = async () => {
+    setReviewFilterRating(null);
+    setReviewFilterRecommended(null);
+    setReviewFilterWithPhotos(false);
+    await loadReviewsAndSummary({ rating: null, recommended: null, withPhotos: false }, 0, false);
   };
 
   const handleLoadMoreReviews = async () => {
     if (loadingMoreReviews || !reviewHasMore) return;
     setLoadingMoreReviews(true);
     try {
-      await loadReviewsAndSummary(reviewSort, reviewPage + 1, true);
+      await loadReviewsAndSummary({}, reviewPage + 1, true);
     } finally {
       setLoadingMoreReviews(false);
     }
@@ -241,17 +280,17 @@ export default function DestinationDetailsPage() {
 
   const startEditReview = (rev) => {
     setEditingReviewId(rev.reviewId);
-    setSelectedRating(rev.rating || 5);
+    setSelectedRating(rev.rating || 0);
     setRecommended(rev.recommended !== false);
     setRecommendationReason(rev.recommendationReason || '');
     setComment(rev.comment || '');
     const parsed = parseAspects(rev.aspectNotes);
-    setAspects(parsed ? { ...EMPTY_ASPECTS, ...parsed } : EMPTY_ASPECTS);
-    setShowAspects(Boolean(parsed));
+    setSelectedTags(Array.isArray(parsed?.tags) ? parsed.tags : []);
     setReviewPhotos(
       Array.isArray(rev.images)
         ? rev.images.map((img) => ({
             imageUrl: img.imageUrl,
+            storageKey: img.storageKey || null,
             storageProvider: img.storageProvider || 'LOCAL',
             fileName: img.fileName || '',
             contentType: img.contentType || '',
@@ -263,13 +302,18 @@ export default function DestinationDetailsPage() {
 
   const resetReviewForm = () => {
     setEditingReviewId(null);
-    setSelectedRating(5);
-    setRecommended(true);
+    setSelectedRating(0);
+    setRecommended(null);
     setRecommendationReason('');
+    setSelectedTags([]);
     setComment('');
-    setAspects(EMPTY_ASPECTS);
-    setShowAspects(false);
     setReviewPhotos([]);
+  };
+
+  const toggleExperienceTag = (tagKey) => {
+    setSelectedTags((prev) =>
+      prev.includes(tagKey) ? prev.filter((k) => k !== tagKey) : [...prev, tagKey]
+    );
   };
 
   const handleReviewPhotosUpload = async (e) => {
@@ -311,22 +355,31 @@ export default function DestinationDetailsPage() {
 
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
+    if (submittingReview) return;
+    if (!selectedRating || selectedRating < 1 || selectedRating > 5) {
+      setAlert({ type: 'danger', text: t('reviews.validationRating', 'Please select a star rating from 1 to 5.') });
+      return;
+    }
+    if (recommended !== true && recommended !== false) {
+      setAlert({
+        type: 'danger',
+        text: t('reviews.validationRecommend', 'Please choose Yes or No for whether you recommend this destination.'),
+      });
+      return;
+    }
     if (!comment.trim()) {
-      setAlert({ type: 'danger', text: 'Please write a short comment about your experience.' });
+      setAlert({ type: 'danger', text: t('reviews.validationComment', 'Please write a brief review of your experience.') });
       return;
     }
     setSubmittingReview(true);
     setAlert(null);
 
-    const filledAspects = Object.fromEntries(
-      Object.entries(aspects).filter(([, v]) => v && v.trim())
-    );
     const payload = {
       rating: selectedRating,
       comment: comment.trim(),
       recommended,
       recommendationReason: recommendationReason.trim() || null,
-      aspectNotes: Object.keys(filledAspects).length > 0 ? JSON.stringify(filledAspects) : null,
+      aspectNotes: selectedTags.length > 0 ? JSON.stringify({ tags: selectedTags }) : null,
       bookingId: !editingReviewId && eligibleBooking ? eligibleBooking.bookingId : null,
       images: reviewPhotos.map((p, idx) => ({
         imageUrl: p.imageUrl,
@@ -357,6 +410,9 @@ export default function DestinationDetailsPage() {
   };
 
   const handleDeleteOwnReview = async (reviewId) => {
+    if (!window.confirm(t('reviews.deleteConfirm', 'Are you sure you want to delete your review? This cannot be undone.'))) {
+      return;
+    }
     try {
       await reviewService.deleteReview(reviewId, user.token);
       showToast('Your review was deleted.', 'info');
@@ -373,8 +429,18 @@ export default function DestinationDetailsPage() {
       return;
     }
     try {
-      await reviewService.toggleHelpful(reviewId, user.token);
-      await loadReviewsAndSummary();
+      const res = await reviewService.toggleHelpful(reviewId, user.token);
+      setReviews((prev) =>
+        prev.map((item) =>
+          item.reviewId === reviewId
+            ? {
+                ...item,
+                helpfulCount: res.helpfulCount ?? item.helpfulCount,
+                votedByCurrentUser: Boolean(res.voted),
+              }
+            : item
+        )
+      );
     } catch (err) {
       showToast(err.message || 'Unable to update helpful vote.', 'error');
     }
@@ -382,12 +448,17 @@ export default function DestinationDetailsPage() {
 
   const handleConfirmReport = async (e) => {
     e.preventDefault();
-    if (!reportTarget) return;
+    if (!reportTarget || reporting) return;
     setReporting(true);
+    const categoryLabel = t(`reviews.reportReasons.${reportCategory}`, reportCategory);
+    const finalReason = reportReason.trim()
+      ? `${categoryLabel}: ${reportReason.trim()}`
+      : categoryLabel;
     try {
-      await reviewService.reportReview(reportTarget.reviewId, reportReason.trim(), user.token);
+      await reviewService.reportReview(reportTarget.reviewId, finalReason, user.token);
       showToast('Review reported for administrator moderation.', 'info');
       setReportTarget(null);
+      setReportReason('');
       await loadReviewsAndSummary();
     } catch (err) {
       showToast(err.message || 'Could not submit report.', 'error');
@@ -942,9 +1013,11 @@ export default function DestinationDetailsPage() {
               <div className="bg-white rounded-4 border p-3 p-sm-4 shadow-sm">
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
                   <div>
-                    <h3 className="fw-bold mb-1">Traveler Reviews &amp; Ratings ({totalReviews})</h3>
+                    <h3 className="fw-bold mb-1">
+                      {t('reviews.title', 'Traveler Reviews & Ratings')} ({totalReviews})
+                    </h3>
                     <p className="text-muted small mb-0">
-                      Honest ratings, travel experience notes, and visit recommendations from travelers
+                      {t('reviews.subtitle', 'Honest ratings, travel experience notes, and visit recommendations from travelers')}
                     </p>
                   </div>
                   <div className="d-flex align-items-center gap-2">
@@ -955,209 +1028,195 @@ export default function DestinationDetailsPage() {
                       value={reviewSort}
                       onChange={(e) => handleSortChange(e.target.value)}
                     >
-                      <option value="recent">Most Recent</option>
-                      <option value="highest">Highest Rated</option>
-                      <option value="lowest">Lowest Rated</option>
-                      <option value="helpful">Most Helpful</option>
+                      <option value="recent">{t('reviews.sortRecent', 'Most Recent')}</option>
+                      <option value="highest">{t('reviews.sortHighest', 'Highest Rated')}</option>
+                      <option value="lowest">{t('reviews.sortLowest', 'Lowest Rated')}</option>
+                      <option value="helpful">{t('reviews.sortHelpful', 'Most Helpful')}</option>
                     </select>
                   </div>
                 </div>
 
-                {/* SUMMARY & RATING DISTRIBUTION */}
-                <div className="row g-3 mb-4 p-3 rounded-4 bg-light border">
-                  <div className="col-md-4 d-flex flex-column justify-content-center align-items-center text-center border-end-md">
-                    <div className="display-5 fw-bold text-dark">{Number(avgRating || 0).toFixed(1)}</div>
-                    <div className="text-warning mb-1">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <i key={s} className={`fa-${s <= Math.round(avgRating) ? 'solid' : 'regular'} fa-star`} />
-                      ))}
-                    </div>
-                    <div className="small text-muted">{totalReviews} review{totalReviews === 1 ? '' : 's'}</div>
-                    {recommendedPct != null && (
-                      <div className="badge bg-success-subtle text-success rounded-pill mt-2 px-3 py-1">
-                        {recommendedPct}% Recommend Visiting ({reviewSummary?.recommendedCount ?? 0}/{totalReviews})
+                {/* SUMMARY & CLICKABLE RATING DISTRIBUTION */}
+                {totalReviews > 0 && (
+                  <div className="row g-3 mb-4 p-3 rounded-4 bg-light border">
+                    <div className="col-md-4 d-flex flex-column justify-content-center align-items-center text-center border-end-md">
+                      <div className="display-5 fw-bold text-dark">{Number(avgRating || 0).toFixed(1)}</div>
+                      <div className="text-warning mb-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <i key={s} className={`fa-${s <= Math.round(avgRating) ? 'solid' : 'regular'} fa-star`} />
+                        ))}
                       </div>
-                    )}
-                  </div>
-                  <div className="col-md-8">
-                    <div className="d-flex flex-column gap-2">
-                      {[5, 4, 3, 2, 1].map((star) => {
-                        const count = reviewSummary?.distribution?.[String(star)] ?? reviews.filter((r) => r.rating === star).length;
-                        const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
-                        return (
-                          <div key={star} className="d-flex align-items-center gap-2 small">
-                            <span className="fw-semibold text-nowrap" style={{ width: 42 }}>{star} ★</span>
-                            <div className="progress flex-grow-1" style={{ height: 8 }}>
-                              <div className="progress-bar bg-warning" style={{ width: `${pct}%` }} />
-                            </div>
-                            <span className="text-muted text-end" style={{ width: 32 }}>{count}</span>
-                          </div>
-                        );
-                      })}
+                      <div className="small text-muted">{totalReviews} review{totalReviews === 1 ? '' : 's'}</div>
+                      {recommendedPct != null && (
+                        <div className="badge bg-success-subtle text-success rounded-pill mt-2 px-3 py-1">
+                          {recommendedPct}% Recommend Visiting ({reviewSummary?.recommendedCount ?? 0}/{totalReviews})
+                        </div>
+                      )}
+                    </div>
+                    <div className="col-md-8">
+                      <div className="d-flex flex-column gap-2">
+                        {[5, 4, 3, 2, 1].map((star) => {
+                          const count = reviewSummary?.distribution?.[String(star)] ?? 0;
+                          const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
+                          const activeStar = reviewFilterRating === star;
+                          return (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => handleFilterChange({ rating: activeStar ? null : star })}
+                              className={`btn btn-link text-decoration-none p-1 rounded-3 d-flex align-items-center gap-2 small ${
+                                activeStar ? 'bg-warning-subtle' : ''
+                              }`}
+                              aria-pressed={activeStar}
+                            >
+                              <span className="fw-semibold text-dark text-nowrap" style={{ width: 42 }}>{star} ★</span>
+                              <div className="progress flex-grow-1" style={{ height: 8 }}>
+                                <div className="progress-bar bg-warning" style={{ width: `${pct}%` }} />
+                              </div>
+                              <span className="text-muted text-end" style={{ width: 32 }}>{count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* WRITE OR EDIT REVIEW FORM (Traveler Role) */}
                 {isUserAuthenticated ? (
                   (!myReview || editingReviewId) && (
-                    <form onSubmit={handleReviewSubmit} className="bg-light rounded-4 p-3 p-sm-4 mb-4 border">
-                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <form onSubmit={handleReviewSubmit} noValidate className="bg-light rounded-4 p-3 p-sm-4 mb-4 border">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h6 className="fw-bold mb-0">
                           {editingReviewId
-                            ? 'Edit Your Review'
+                            ? t('reviews.editTitle', 'Edit Your Review')
                             : eligibleBooking
-                            ? `Write a Verified Review (Booking ${eligibleBooking.bookingReference})`
-                            : 'Rate & Review This Destination'}
+                            ? `${t('reviews.verifiedWriteTitle', 'Write a Verified Review')} (${eligibleBooking.bookingReference})`
+                            : t('reviews.writeTitle', 'Rate & Review This Destination')}
                         </h6>
                         {editingReviewId && (
                           <button type="button" className="btn btn-link btn-sm p-0" onClick={resetReviewForm}>
-                            Cancel Edit
+                            {t('reviews.cancelEdit', 'Cancel Edit')}
                           </button>
                         )}
                       </div>
 
+                      {/* A. STAR RATING (No auto-selection) */}
                       <div className="mb-3">
-                        <label className="form-label small fw-semibold d-block mb-1">Your Star Rating *</label>
+                        <label className="form-label small fw-semibold d-block mb-1">
+                          {t('reviews.starLabel', 'Your Star Rating *')}
+                        </label>
                         <div className="d-flex align-items-center flex-wrap gap-2">
                           {[1, 2, 3, 4, 5].map((star) => (
                             <button
                               key={star}
                               type="button"
-                              className="btn btn-link p-0 text-decoration-none fs-4"
+                              className="btn btn-link p-1 text-decoration-none fs-3"
+                              style={{ minWidth: 40, minHeight: 40 }}
                               aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                              aria-pressed={selectedRating === star}
                               onClick={() => setSelectedRating(star)}
                             >
                               <i className={`fa-solid fa-star ${star <= selectedRating ? 'text-warning' : 'text-secondary opacity-25'}`} />
                             </button>
                           ))}
-                          <span className="small fw-semibold text-dark ms-1">{STAR_LABELS[selectedRating]}</span>
+                          <span className="small fw-semibold text-dark ms-1">
+                            {selectedRating >= 1 && selectedRating <= 5
+                              ? t(`reviews.star${selectedRating}`, `${selectedRating}/5`)
+                              : t('reviews.selectStarHint', 'Tap a star to rate (1–5)')}
+                          </span>
                         </div>
                       </div>
 
+                      {/* B. TRAVEL EXPERIENCE CATEGORIES */}
+                      <div className="mb-3">
+                        <label className="form-label small fw-semibold d-block mb-2">
+                          {t('reviews.tagsLabel', 'Experience Highlights (Optional)')}
+                        </label>
+                        <div className="d-flex flex-wrap gap-2">
+                          {EXPERIENCE_TAG_KEYS.map((tagKey) => {
+                            const active = selectedTags.includes(tagKey);
+                            return (
+                              <button
+                                key={tagKey}
+                                type="button"
+                                onClick={() => toggleExperienceTag(tagKey)}
+                                className={`category-chip ${active ? 'active' : ''}`}
+                                aria-pressed={active}
+                              >
+                                {t(`reviews.tags.${tagKey}`, tagKey)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* C. RECOMMENDATION (No preselection) */}
                       <div className="mb-3">
                         <label className="form-label small fw-semibold d-block mb-1">
-                          Would you recommend visiting {destination.name}? *
+                          {t('reviews.recommendPrompt', 'Would you recommend visiting this destination? *')}
                         </label>
                         <div className="d-flex flex-wrap gap-2">
                           <button
                             type="button"
-                            className={`btn btn-sm rounded-pill px-3 ${recommended ? 'btn-success' : 'btn-outline-success'}`}
+                            className={`btn btn-sm rounded-pill px-4 ${recommended === true ? 'btn-success' : 'btn-outline-success'}`}
+                            aria-pressed={recommended === true}
                             onClick={() => setRecommended(true)}
                           >
-                            <i className="fa-solid fa-thumbs-up me-1" /> Recommended for travel
+                            <i className="fa-solid fa-thumbs-up me-1" /> {t('reviews.yes', 'Yes')}
                           </button>
                           <button
                             type="button"
-                            className={`btn btn-sm rounded-pill px-3 ${!recommended ? 'btn-danger' : 'btn-outline-danger'}`}
+                            className={`btn btn-sm rounded-pill px-4 ${recommended === false ? 'btn-danger' : 'btn-outline-danger'}`}
+                            aria-pressed={recommended === false}
                             onClick={() => setRecommended(false)}
                           >
-                            <i className="fa-solid fa-thumbs-down me-1" /> Not recommended
+                            <i className="fa-solid fa-thumbs-down me-1" /> {t('reviews.no', 'No')}
                           </button>
                         </div>
                       </div>
 
                       <div className="mb-3">
-                        <label className="form-label small fw-semibold">Recommendation Explanation (Optional)</label>
+                        <label className="form-label small fw-semibold">{t('reviews.reasonLabel', 'Recommendation Explanation (Optional)')}</label>
                         <input
                           type="text"
                           className="form-control form-control-sm"
-                          placeholder="Why should (or shouldn't) travelers visit this place?"
+                          placeholder={t('reviews.reasonPlaceholder', 'Why should (or shouldn’t) travelers visit this place?')}
                           value={recommendationReason}
                           onChange={(e) => setRecommendationReason(e.target.value)}
                           maxLength={600}
                         />
                       </div>
 
+                      {/* D. WRITTEN REVIEW */}
                       <div className="mb-3">
-                        <label className="form-label small fw-semibold">Overall Experience Comment *</label>
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <label className="form-label small fw-semibold mb-0">{t('reviews.commentLabel', 'Your Review *')}</label>
+                          <small className="text-muted">{comment.length}/2000</small>
+                        </div>
                         <textarea
                           className="form-control"
                           rows={3}
-                          placeholder="Share your thoughts on natural beauty, cleanliness, accessibility, accommodation, food, safety, activities, and expenses..."
+                          placeholder={t(
+                            'reviews.commentPlaceholder',
+                            'Share what you loved, tips for other travelers, food, safety, or stay experience...'
+                          )}
                           value={comment}
                           onChange={(e) => setComment(e.target.value)}
+                          maxLength={2000}
                           required
                         />
                       </div>
 
-                      <div className="mb-3">
-                        <button
-                          type="button"
-                          className="btn btn-outline-secondary btn-sm rounded-pill"
-                          onClick={() => setShowAspects((v) => !v)}
-                        >
-                          <i className={`fa-solid ${showAspects ? 'fa-chevron-up' : 'fa-sliders'} me-1`} />
-                          {showAspects ? 'Hide Detailed Category Notes' : 'Add Detailed Category Notes (Beauty, Safety, Food, Expenses...)'}
-                        </button>
-                        {showAspects && (
-                          <div className="row g-2 mt-2">
-                            <div className="col-sm-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Natural beauty"
-                                value={aspects.naturalBeauty}
-                                onChange={(e) => setAspects((p) => ({ ...p, naturalBeauty: e.target.value }))}
-                              />
-                            </div>
-                            <div className="col-sm-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Cleanliness"
-                                value={aspects.cleanliness}
-                                onChange={(e) => setAspects((p) => ({ ...p, cleanliness: e.target.value }))}
-                              />
-                            </div>
-                            <div className="col-sm-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Accessibility & transport"
-                                value={aspects.accessibility}
-                                onChange={(e) => setAspects((p) => ({ ...p, accessibility: e.target.value }))}
-                              />
-                            </div>
-                            <div className="col-sm-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Accommodation & food"
-                                value={aspects.accommodationFood}
-                                onChange={(e) => setAspects((p) => ({ ...p, accommodationFood: e.target.value }))}
-                              />
-                            </div>
-                            <div className="col-sm-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Safety"
-                                value={aspects.safety}
-                                onChange={(e) => setAspects((p) => ({ ...p, safety: e.target.value }))}
-                              />
-                            </div>
-                            <div className="col-sm-6">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm"
-                                placeholder="Activities & travel expenses"
-                                value={aspects.activitiesExpenses}
-                                onChange={(e) => setAspects((p) => ({ ...p, activitiesExpenses: e.target.value }))}
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
+                      {/* E. TRAVEL PHOTOGRAPHS */}
                       <div className="mb-3">
                         <label className="form-label small fw-semibold d-block mb-1">
-                          Travel Photographs (Optional, up to 5 photos)
+                          {t('reviews.photosLabel', 'Travel Photographs (Optional, up to 5 photos)')}
                         </label>
                         <div className="d-flex flex-wrap align-items-center gap-2">
                           <label className="btn btn-outline-primary btn-sm rounded-pill mb-0">
                             <i className="fa-solid fa-camera me-1" />
-                            {uploadingPhotos ? 'Uploading Photos...' : 'Add Photos'}
+                            {uploadingPhotos ? t('reviews.uploadingPhotos', 'Uploading Photos...') : t('reviews.addPhotos', 'Add Photos')}
                             <input
                               type="file"
                               accept="image/jpeg,image/png,image/webp"
@@ -1182,7 +1241,7 @@ export default function DestinationDetailsPage() {
                                 <button
                                   type="button"
                                   className="btn btn-danger btn-sm rounded-circle position-absolute top-0 end-0"
-                                  style={{ width: 20, height: 20, padding: 0, lineHeight: 1, fontSize: 12 }}
+                                  style={{ width: 22, height: 22, padding: 0, lineHeight: 1, fontSize: 12 }}
                                   aria-label="Remove photo"
                                   onClick={() =>
                                     setReviewPhotos((prev) => prev.filter((_, pIdx) => pIdx !== idx))
@@ -1197,25 +1256,88 @@ export default function DestinationDetailsPage() {
                       </div>
 
                       <button type="submit" className="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" disabled={submittingReview || uploadingPhotos}>
-                        {submittingReview ? 'Saving Review...' : editingReviewId ? 'Save Updated Review' : 'Submit Review'}
+                        {submittingReview
+                          ? t('reviews.savingBtn', 'Saving Review...')
+                          : editingReviewId
+                          ? t('reviews.updateBtn', 'Save Updated Review')
+                          : t('reviews.submitBtn', 'Submit Review')}
                       </button>
                     </form>
                   )
                 ) : (
                   <div className="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
                     <span className="small text-muted">
-                      Have you visited or researched {destination.name}? Sign in as a Traveler to rate and recommend it.
+                      {t('reviews.signInPrompt', `Have you visited ${destination.name}? Sign in as a Traveler to share your review.`)}
                     </span>
                     <Link to="/login" className="btn btn-outline-primary btn-sm rounded-pill px-3">
-                      Sign In to Review
+                      {t('reviews.signInBtn', 'Sign In to Review')}
                     </Link>
                   </div>
                 )}
 
+                {/* FILTER CHIPS (Recommended, Not Recommended, With Photos, 1-5 Stars) */}
+                {totalReviews > 0 && (
+                  <div className="d-flex flex-wrap align-items-center gap-2 mb-3 pb-3 border-bottom">
+                    <button
+                      type="button"
+                      onClick={clearReviewFilters}
+                      className={`nearby-cat-pill ${
+                        reviewFilterRating == null && reviewFilterRecommended == null && !reviewFilterWithPhotos ? 'active' : ''
+                      }`}
+                    >
+                      {t('reviews.filterAll', 'All')} ({totalReviews})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFilterChange({ recommended: reviewFilterRecommended === true ? null : true })}
+                      className={`nearby-cat-pill ${reviewFilterRecommended === true ? 'active' : ''}`}
+                    >
+                      <i className="fa-solid fa-thumbs-up" /> {t('reviews.filterRecommended', 'Recommended')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFilterChange({ recommended: reviewFilterRecommended === false ? null : false })}
+                      className={`nearby-cat-pill ${reviewFilterRecommended === false ? 'active' : ''}`}
+                    >
+                      <i className="fa-solid fa-thumbs-down" /> {t('reviews.filterNotRecommended', 'Not Recommended')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFilterChange({ withPhotos: !reviewFilterWithPhotos })}
+                      className={`nearby-cat-pill ${reviewFilterWithPhotos ? 'active' : ''}`}
+                    >
+                      <i className="fa-solid fa-camera" /> {t('reviews.filterWithPhotos', 'With Photos')}
+                      {reviewSummary?.withPhotosCount != null ? ` (${reviewSummary.withPhotosCount})` : ''}
+                    </button>
+                    {[5, 4, 3, 2, 1].map((star) => (
+                      <button
+                        key={`filter-star-${star}`}
+                        type="button"
+                        onClick={() => handleFilterChange({ rating: reviewFilterRating === star ? null : star })}
+                        className={`nearby-cat-pill ${reviewFilterRating === star ? 'active' : ''}`}
+                      >
+                        {star} ★
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {reviews.length === 0 ? (
-                  <p className="text-muted mb-0">
-                    No reviews yet. Be the first traveler to share your rating and recommendation!
-                  </p>
+                  <div className="text-center py-4 bg-light rounded-4 border">
+                    <i className="fa-regular fa-comment-dots fs-2 text-muted mb-2 d-block" />
+                    {totalReviews === 0 ? (
+                      <p className="text-muted mb-0 fw-semibold">
+                        {t('reviews.emptyState', 'Be the first traveler to review this destination.')}
+                      </p>
+                    ) : (
+                      <>
+                        <p className="text-muted mb-2">{t('reviews.emptyFiltered', 'No reviews match the selected filters.')}</p>
+                        <button type="button" className="btn btn-outline-primary btn-sm rounded-pill px-3" onClick={clearReviewFilters}>
+                          {t('reviews.clearFilters', 'Clear Review Filters')}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 ) : (
                   <div className="row g-3">
                     {reviews.map((rev) => {
@@ -1225,19 +1347,21 @@ export default function DestinationDetailsPage() {
                         <div key={rev.reviewId} className="col-md-6">
                           <div className={`p-3 rounded-4 border h-100 d-flex flex-column ${isMine ? 'bg-primary-subtle bg-opacity-10 border-primary' : 'bg-light bg-opacity-50'}`}>
                             <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-                              <div>
-                                <span className="fw-bold me-2">{rev.userName}</span>
-                                {rev.verifiedVisit ? (
-                                  <span className="badge bg-success-subtle text-success rounded-pill me-1">
-                                    <i className="fa-solid fa-circle-check me-1" />Verified Traveler
-                                  </span>
-                                ) : (
-                                  <span className="badge bg-light text-secondary border rounded-pill me-1">
-                                    Traveler Review
-                                  </span>
-                                )}
-                                <div className="small text-muted">
-                                  {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : ''}
+                              <div className="d-flex align-items-center gap-2 min-w-0">
+                                <Avatar name={rev.userName || 'Traveler'} imageUrl={rev.userProfileImageUrl} size={38} />
+                                <div className="min-w-0">
+                                  <div className="d-flex align-items-center flex-wrap gap-1">
+                                    <span className="fw-bold text-break">{rev.userName}</span>
+                                    {rev.verifiedVisit && (
+                                      <span className="badge bg-success-subtle text-success rounded-pill">
+                                        <i className="fa-solid fa-circle-check me-1" />
+                                        {t('reviews.verifiedVisit', 'Verified Visit')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="small text-muted">
+                                    {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : ''}
+                                  </div>
                                 </div>
                               </div>
                               <span className="badge bg-warning-subtle text-dark rounded-pill px-2 py-1">
@@ -1246,13 +1370,15 @@ export default function DestinationDetailsPage() {
                               </span>
                             </div>
 
-                            <div className="mb-2">
+                            <div className="mb-2 d-flex flex-wrap gap-1">
                               <span className={`badge rounded-pill ${rev.recommended !== false ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
                                 <i className={`fa-solid ${rev.recommended !== false ? 'fa-thumbs-up' : 'fa-thumbs-down'} me-1`} />
-                                {rev.recommended !== false ? 'Recommended for travel' : 'Not recommended'}
+                                {rev.recommended !== false
+                                  ? t('reviews.recommendedBadge', 'Recommended')
+                                  : t('reviews.notRecommendedBadge', 'Not Recommended')}
                               </span>
                               {rev.packageName && (
-                                <span className="badge bg-light text-primary border rounded-pill ms-1">
+                                <span className="badge bg-light text-primary border rounded-pill">
                                   {rev.packageName}
                                 </span>
                               )}
@@ -1265,6 +1391,16 @@ export default function DestinationDetailsPage() {
                             )}
 
                             <p className="text-muted small mb-2 text-break">{rev.comment || 'Shared a rating.'}</p>
+
+                            {Array.isArray(parsedAspects?.tags) && parsedAspects.tags.length > 0 && (
+                              <div className="d-flex flex-wrap gap-1 mb-2">
+                                {parsedAspects.tags.map((tagKey) => (
+                                  <span key={tagKey} className="badge bg-white text-secondary border rounded-pill" style={{ fontSize: '0.72rem' }}>
+                                    {t(`reviews.tags.${tagKey}`, tagKey)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
 
                             {Array.isArray(rev.images) && rev.images.length > 0 && (
                               <div className="d-flex flex-wrap gap-2 mb-2">
@@ -1288,7 +1424,7 @@ export default function DestinationDetailsPage() {
                               </div>
                             )}
 
-                            {parsedAspects && (
+                            {parsedAspects && !Array.isArray(parsedAspects.tags) && (
                               <div className="small bg-white border rounded-3 p-2 mb-2 d-flex flex-wrap gap-2">
                                 {parsedAspects.naturalBeauty && <span><strong>Beauty:</strong> {parsedAspects.naturalBeauty}</span>}
                                 {parsedAspects.cleanliness && <span><strong>Cleanliness:</strong> {parsedAspects.cleanliness}</span>}
@@ -1302,11 +1438,14 @@ export default function DestinationDetailsPage() {
                             <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-auto pt-2 border-top">
                               <button
                                 type="button"
-                                className="btn btn-light btn-sm rounded-pill border"
+                                disabled={isMine}
+                                className={`btn btn-sm rounded-pill border ${
+                                  rev.votedByCurrentUser ? 'btn-primary text-white border-primary' : 'btn-light'
+                                }`}
                                 onClick={() => handleToggleHelpful(rev.reviewId)}
                               >
-                                <i className="fa-regular fa-thumbs-up me-1" />
-                                Helpful ({rev.helpfulCount || 0})
+                                <i className={`fa-${rev.votedByCurrentUser ? 'solid' : 'regular'} fa-thumbs-up me-1`} />
+                                {t('reviews.helpful', 'Helpful')} ({rev.helpfulCount || 0})
                               </button>
 
                               <div className="d-flex gap-2">
@@ -1317,14 +1456,14 @@ export default function DestinationDetailsPage() {
                                       className="btn btn-outline-primary btn-sm rounded-pill"
                                       onClick={() => startEditReview(rev)}
                                     >
-                                      Edit
+                                      {t('reviews.edit', 'Edit')}
                                     </button>
                                     <button
                                       type="button"
                                       className="btn btn-outline-danger btn-sm rounded-pill"
                                       onClick={() => handleDeleteOwnReview(rev.reviewId)}
                                     >
-                                      Delete
+                                      {t('reviews.delete', 'Delete')}
                                     </button>
                                   </>
                                 ) : isUserAuthenticated ? (
@@ -1333,10 +1472,11 @@ export default function DestinationDetailsPage() {
                                     className="btn btn-link btn-sm text-muted text-decoration-none p-0"
                                     onClick={() => {
                                       setReportTarget(rev);
-                                      setReportReason('Inappropriate or misleading content');
+                                      setReportCategory('spam');
+                                      setReportReason('');
                                     }}
                                   >
-                                    <i className="fa-regular fa-flag me-1" />Report
+                                    <i className="fa-regular fa-flag me-1" />{t('reviews.report', 'Report')}
                                   </button>
                                 ) : null}
                               </div>
@@ -1356,7 +1496,9 @@ export default function DestinationDetailsPage() {
                       disabled={loadingMoreReviews}
                       onClick={handleLoadMoreReviews}
                     >
-                      {loadingMoreReviews ? 'Loading More Reviews...' : `Load More Reviews (${reviews.length} of ${totalReviews})`}
+                      {loadingMoreReviews
+                        ? 'Loading...'
+                        : `${t('reviews.loadMore', 'Load More Reviews')} (${reviews.length} of ${reviewTotalFiltered})`}
                     </button>
                   </div>
                 )}
@@ -1414,17 +1556,32 @@ export default function DestinationDetailsPage() {
           <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleConfirmReport} className="modal-content rounded-4 border-0 shadow-lg">
               <div className="modal-header border-0">
-                <h5 className="modal-title fw-bold">Report Review</h5>
+                <h5 className="modal-title fw-bold">{t('reviews.reportTitle', 'Report Review')}</h5>
                 <button type="button" className="btn-close" disabled={reporting} onClick={() => setReportTarget(null)} />
               </div>
               <div className="modal-body pt-0">
-                <label className="form-label small fw-semibold">Reason for reporting</label>
+                <label className="form-label small fw-semibold d-block mb-2">
+                  {t('reviews.reportReasonLabel', 'Select a reason')}
+                </label>
+                <div className="d-flex flex-wrap gap-2 mb-3">
+                  {REPORT_REASON_KEYS.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setReportCategory(key)}
+                      className={`nearby-cat-pill ${reportCategory === key ? 'active' : ''}`}
+                    >
+                      {t(`reviews.reportReasons.${key}`, key)}
+                    </button>
+                  ))}
+                </div>
                 <textarea
                   className="form-control"
-                  rows={3}
+                  rows={2}
+                  placeholder="Optional additional details..."
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
-                  required
+                  maxLength={400}
                 />
               </div>
               <div className="modal-footer border-0">
@@ -1432,7 +1589,7 @@ export default function DestinationDetailsPage() {
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-danger rounded-pill px-4" disabled={reporting}>
-                  {reporting ? 'Reporting...' : 'Submit Report'}
+                  {reporting ? 'Reporting...' : t('reviews.reportSubmit', 'Submit Report')}
                 </button>
               </div>
             </form>

@@ -42,9 +42,18 @@ public class ReviewController {
     public ResponseEntity<Map<String, Object>> getReviewsPage(
             @PathVariable Integer id,
             @RequestParam(required = false, defaultValue = "recent") String sortBy,
+            @RequestParam(required = false) Integer rating,
+            @RequestParam(required = false) Boolean recommended,
+            @RequestParam(required = false) Boolean withPhotos,
             @RequestParam(required = false, defaultValue = "0") int page,
-            @RequestParam(required = false, defaultValue = "6") int size) {
-        return ResponseEntity.ok(reviewService.getReviewsForDestinationPage(id, sortBy, page, size));
+            @RequestParam(required = false, defaultValue = "6") int size,
+            Authentication authentication) {
+        Integer viewerId = extractOptionalUserId(authentication);
+        return ResponseEntity.ok(
+                reviewService.getReviewsForDestinationPage(
+                        id, sortBy, rating, recommended, withPhotos, viewerId, page, size
+                )
+        );
     }
 
     @PostMapping("/reviews/{reviewId}/images")
@@ -152,6 +161,13 @@ public class ReviewController {
         return ResponseEntity.ok(reviewService.toggleHelpfulVote(reviewId, extractUserId(authentication)));
     }
 
+    @DeleteMapping("/reviews/{reviewId}/helpful")
+    public ResponseEntity<Map<String, Object>> removeHelpful(
+            @PathVariable Integer reviewId,
+            Authentication authentication) {
+        return ResponseEntity.ok(reviewService.removeHelpfulVote(reviewId, extractUserId(authentication)));
+    }
+
     @PostMapping("/reviews/{reviewId}/report")
     public ResponseEntity<?> reportReview(
             @PathVariable Integer reviewId,
@@ -182,8 +198,10 @@ public class ReviewController {
     }
 
     @PutMapping("/admin/reviews/{reviewId}/dismiss-report")
-    public ResponseEntity<?> dismissReviewReport(@PathVariable Integer reviewId) {
-        ReviewDTO updated = reviewService.dismissReviewReport(reviewId);
+    public ResponseEntity<?> dismissReviewReport(
+            @PathVariable Integer reviewId,
+            Authentication authentication) {
+        ReviewDTO updated = reviewService.dismissReviewReport(reviewId, extractUserId(authentication));
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Report dismissed.",
@@ -220,5 +238,16 @@ public class ReviewController {
             throw new IllegalStateException("User not authenticated.");
         }
         return Integer.parseInt(authentication.getName());
+    }
+
+    private Integer extractOptionalUserId(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null || "anonymousUser".equals(authentication.getName())) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(authentication.getName());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

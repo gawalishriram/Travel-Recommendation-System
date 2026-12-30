@@ -16,5 +16,9 @@ public interface ReviewImageRepository extends JpaRepository<ReviewImage, Intege
 
     long countByReview_ReviewId(Integer reviewId);
 
+    boolean existsByImageUrl(String imageUrl);
+
+    boolean existsByImageUrlAndReview_ReviewIdNot(String imageUrl, Integer reviewId);
+
     void deleteByReview_ReviewId(Integer reviewId);
 }

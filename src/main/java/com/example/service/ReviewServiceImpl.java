@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -140,9 +141,10 @@ public class ReviewServiceImpl implements ReviewService {
             review.setVerifiedVisit(Boolean.FALSE);
         }
         applyReviewFields(review, request);
+        List<String> validatedImageUrls = validateReviewImagesBeforeSave(null, request);
 
         review = reviewRepository.save(review);
-        syncReviewImagesIfProvided(review, request);
+        syncReviewImagesIfProvided(review, request, validatedImageUrls);
         recomputeDestinationRating(destination);
         return toDTO(review);
     }
@@ -157,9 +159,10 @@ public class ReviewServiceImpl implements ReviewService {
             throw new ResourceNotFoundException("You have not submitted a review for this destination yet.");
         }
         Review review = existing.get(0);
+        List<String> validatedImageUrls = validateReviewImagesBeforeSave(review.getReviewId(), request);
         applyReviewFields(review, request);
         review = reviewRepository.save(review);
-        syncReviewImagesIfProvided(review, request);
+        syncReviewImagesIfProvided(review, request, validatedImageUrls);
         recomputeDestinationRating(review.getDestination());
         return toDTO(review);
     }
@@ -173,9 +176,10 @@ public class ReviewServiceImpl implements ReviewService {
         if (!review.getUser().getUserId().equals(userId)) {
             throw new ForbiddenException("You can only edit your own review.");
         }
+        List<String> validatedImageUrls = validateReviewImagesBeforeSave(review.getReviewId(), request);
         applyReviewFields(review, request);
         review = reviewRepository.save(review);
-        syncReviewImagesIfProvided(review, request);
+        syncReviewImagesIfProvided(review, request, validatedImageUrls);
         recomputeDestinationRating(review.getDestination());
         return toDTO(review);
     }
@@ -209,9 +213,10 @@ public class ReviewServiceImpl implements ReviewService {
         review.setBooking(booking);
         review.setVerifiedVisit(Boolean.TRUE);
         applyReviewFields(review, request);
+        List<String> validatedImageUrls = validateReviewImagesBeforeSave(null, request);
 
         review = reviewRepository.save(review);
-        syncReviewImagesIfProvided(review, request);
+        syncReviewImagesIfProvided(review, request, validatedImageUrls);
         recomputeDestinationRating(booking.getDestination());
         return toDTO(review);
     }
@@ -235,27 +240,58 @@ public class ReviewServiceImpl implements ReviewService {
             case "helpful" -> reviewRepository.findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(destinationId);
             default -> reviewRepository.findByDestination_DestinationIdOrderByCreatedAtDesc(destinationId);
         };
-        return toDTOList(list);
+        return toDTOList(list, null, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<String, Object> getReviewsForDestinationPage(Integer destinationId, String sortBy, int page, int size) {
+        return getReviewsForDestinationPage(destinationId, sortBy, null, null, null, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getReviewsForDestinationPage(
+            Integer destinationId,
+            String sortBy,
+            Integer rating,
+            Boolean recommended,
+            Boolean withPhotos,
+            Integer viewerUserId,
+            int page,
+            int size) {
         if (!destinationRepository.existsById(destinationId)) {
             throw new DestinationNotFoundException("Destination not found with id: " + destinationId);
         }
+        if (rating != null && (rating < 1 || rating > 5)) {
+            throw new BadRequestException("Rating filter must be between 1 and 5.");
+        }
         int safePage = Math.max(0, page);
         int safeSize = Math.min(20, Math.max(1, size));
-        PageRequest pageable = PageRequest.of(safePage, safeSize);
-        String sort = sortBy != null ? sortBy.trim().toLowerCase() : "recent";
-        Page<Review> reviewPage = switch (sort) {
-            case "highest", "rating_desc" -> reviewRepository.findByDestination_DestinationIdOrderByRatingDescCreatedAtDesc(destinationId, pageable);
-            case "lowest", "rating_asc" -> reviewRepository.findByDestination_DestinationIdOrderByRatingAscCreatedAtDesc(destinationId, pageable);
-            case "helpful" -> reviewRepository.findByDestination_DestinationIdOrderByHelpfulCountDescCreatedAtDesc(destinationId, pageable);
-            default -> reviewRepository.findByDestination_DestinationIdOrderByCreatedAtDesc(destinationId, pageable);
+        String sortKey = sortBy != null ? sortBy.trim().toLowerCase() : "recent";
+        org.springframework.data.domain.Sort sort = switch (sortKey) {
+            case "highest", "rating_desc" -> org.springframework.data.domain.Sort.by(
+                    org.springframework.data.domain.Sort.Order.desc("rating"),
+                    org.springframework.data.domain.Sort.Order.desc("createdAt"));
+            case "lowest", "rating_asc" -> org.springframework.data.domain.Sort.by(
+                    org.springframework.data.domain.Sort.Order.asc("rating"),
+                    org.springframework.data.domain.Sort.Order.desc("createdAt"));
+            case "helpful" -> org.springframework.data.domain.Sort.by(
+                    org.springframework.data.domain.Sort.Order.desc("helpfulCount"),
+                    org.springframework.data.domain.Sort.Order.desc("createdAt"));
+            default -> org.springframework.data.domain.Sort.by(
+                    org.springframework.data.domain.Sort.Order.desc("createdAt"));
         };
+        PageRequest pageable = PageRequest.of(safePage, safeSize, sort);
+        Page<Review> reviewPage = reviewRepository.findFilteredByDestination(
+                destinationId,
+                rating,
+                recommended,
+                Boolean.TRUE.equals(withPhotos),
+                pageable
+        );
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("content", toDTOList(reviewPage.getContent()));
+        resp.put("content", toDTOList(reviewPage.getContent(), viewerUserId, false));
         resp.put("page", reviewPage.getNumber());
         resp.put("size", reviewPage.getSize());
         resp.put("totalElements", reviewPage.getTotalElements());
@@ -311,8 +347,12 @@ public class ReviewServiceImpl implements ReviewService {
         if (!img.getReview().getReviewId().equals(reviewId)) {
             throw new BadRequestException("Image does not belong to this review.");
         }
-        mediaStorageService.deleteLocalMediaIfManaged(img.getImageUrl());
+        String imageUrl = img.getImageUrl();
         reviewImageRepository.delete(img);
+        reviewImageRepository.flush();
+        if (!reviewImageRepository.existsByImageUrlAndReview_ReviewIdNot(imageUrl, reviewId)) {
+            mediaStorageService.deleteLocalMediaIfManaged(imageUrl);
+        }
         evictCaches(CacheConfig.RECENT_REVIEWS);
         if (isAdmin) {
             moderationAuditService.record(
@@ -366,6 +406,7 @@ public class ReviewServiceImpl implements ReviewService {
         summary.put("recommendedCount", recommendedCount);
         summary.put("notRecommendedCount", notRecommendedCount);
         summary.put("verifiedCount", verifiedCount);
+        summary.put("withPhotosCount", reviewRepository.countWithPhotosByDestinationId(destinationId));
         summary.put("distribution", dist);
         return summary;
     }
@@ -375,21 +416,34 @@ public class ReviewServiceImpl implements ReviewService {
     public Map<String, Object> toggleHelpfulVote(Integer reviewId, Integer userId) {
         Review review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (review.getUser() != null && review.getUser().getUserId().equals(userId)) {
+            throw new BadRequestException("You cannot mark your own review as helpful.");
+        }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
+        if (user.getRole() != Role.ROLE_USER) {
+            throw new ForbiddenException("Only authenticated travelers can mark reviews as helpful.");
+        }
 
         Optional<ReviewHelpfulVote> existing = helpfulVoteRepository.findByReview_ReviewIdAndUser_UserId(reviewId, userId);
         boolean voted;
         if (existing.isPresent()) {
             helpfulVoteRepository.delete(existing.get());
-            review.setHelpfulCount(Math.max(0, review.getHelpfulCount() - 1));
+            helpfulVoteRepository.flush();
+            long count = helpfulVoteRepository.countByReview_ReviewId(reviewId);
+            review.setHelpfulCount((int) Math.max(0, count));
             voted = false;
         } else {
             ReviewHelpfulVote vote = new ReviewHelpfulVote();
             vote.setReview(review);
             vote.setUser(user);
-            helpfulVoteRepository.save(vote);
-            review.setHelpfulCount(review.getHelpfulCount() + 1);
+            try {
+                helpfulVoteRepository.saveAndFlush(vote);
+            } catch (DataIntegrityViolationException ex) {
+                throw new ConflictException("You have already marked this review as helpful.");
+            }
+            long count = helpfulVoteRepository.countByReview_ReviewId(reviewId);
+            review.setHelpfulCount((int) (count > 0 ? count : review.getHelpfulCount() + 1));
             voted = true;
         }
         reviewRepository.save(review);
@@ -403,22 +457,68 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional
+    public Map<String, Object> removeHelpfulVote(Integer reviewId, Integer userId) {
+        Review review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (review.getUser() != null && review.getUser().getUserId().equals(userId)) {
+            throw new BadRequestException("You cannot vote on your own review.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+        if (user.getRole() != Role.ROLE_USER) {
+            throw new ForbiddenException("Only authenticated travelers can manage helpful votes.");
+        }
+
+        Optional<ReviewHelpfulVote> existing = helpfulVoteRepository.findByReview_ReviewIdAndUser_UserId(reviewId, userId);
+        if (existing.isPresent()) {
+            helpfulVoteRepository.delete(existing.get());
+            helpfulVoteRepository.flush();
+            long count = helpfulVoteRepository.countByReview_ReviewId(reviewId);
+            review.setHelpfulCount((int) Math.max(0, count));
+            reviewRepository.save(review);
+        }
+        return Map.of(
+                "success", true,
+                "reviewId", reviewId,
+                "helpfulCount", review.getHelpfulCount(),
+                "voted", false
+        );
+    }
+
+    @Override
+    @Transactional
     public ReviewDTO reportReview(Integer reviewId, Integer userId, String reason) {
         Review review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        if (review.getUser() != null && review.getUser().getUserId().equals(userId)) {
+            throw new BadRequestException("You cannot report your own review.");
+        }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("User not found"));
+        if (user.getRole() != Role.ROLE_USER) {
+            throw new ForbiddenException("Only authenticated travelers can report reviews.");
+        }
 
         if (reviewReportRepository.existsByReview_ReviewIdAndUser_UserId(reviewId, userId)) {
             throw new ConflictException("You have already reported this review.");
         }
 
-        String cleanedReason = (reason != null && !reason.isBlank()) ? reason.trim() : "Inappropriate content";
+        String cleanedReason = (reason != null && !reason.isBlank()) ? sanitizePlainText(reason) : "Inappropriate content";
+        if (cleanedReason == null || cleanedReason.isBlank()) {
+            cleanedReason = "Inappropriate content";
+        }
+        if (cleanedReason.length() > 500) {
+            throw new BadRequestException("Report reason must not exceed 500 characters.");
+        }
         ReviewReport report = new ReviewReport();
         report.setReview(review);
         report.setUser(user);
         report.setReason(cleanedReason);
-        reviewReportRepository.save(report);
+        try {
+            reviewReportRepository.saveAndFlush(report);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("You have already reported this review.");
+        }
 
         review.setReported(Boolean.TRUE);
         review.setReportCount(review.getReportCount() + 1);
@@ -438,38 +538,56 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional
     public ReviewDTO dismissReviewReport(Integer reviewId) {
+        return dismissReviewReport(reviewId, null);
+    }
+
+    @Override
+    @Transactional
+    public ReviewDTO dismissReviewReport(Integer reviewId, Integer adminId) {
         Review review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new ResourceNotFoundException("Review not found"));
+        String destName = review.getDestination() != null ? review.getDestination().getName() : "destination";
         reviewReportRepository.deleteByReview_ReviewId(reviewId);
         review.setReported(Boolean.FALSE);
         review.setReportCount(0);
         review.setReportReason(null);
-        return toDTO(reviewRepository.save(review));
+        Review saved = reviewRepository.save(review);
+        if (adminId != null) {
+            moderationAuditService.record(
+                    adminId,
+                    "REVIEW",
+                    reviewId,
+                    "DISMISSED_REPORT",
+                    "Report dismissed by administrator",
+                    "Dismissed report on review on destination '" + destName + "'"
+            );
+        }
+        return toDTO(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
     @Cacheable(value = CacheConfig.RECENT_REVIEWS, key = "'top10'")
     public List<ReviewDTO> getRecentPublicReviews() {
-        return toDTOList(reviewRepository.findTop10ByOrderByCreatedAtDesc());
+        return toDTOList(reviewRepository.findTop10ByOrderByCreatedAtDesc(), null, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ReviewDTO> getMyReviews(Integer userId) {
-        return toDTOList(reviewRepository.findByUser_UserIdOrderByCreatedAtDesc(userId));
+        return toDTOList(reviewRepository.findByUser_UserIdOrderByCreatedAtDesc(userId), null, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ReviewDTO> getRecentReviewsForContributor(Integer contributorUserId) {
-        return toDTOList(reviewRepository.findTop10ByDestination_CreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId));
+        return toDTOList(reviewRepository.findTop10ByDestination_CreatedBy_UserIdOrderByCreatedAtDesc(contributorUserId), null, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ReviewDTO> getAllReviewsAdmin() {
-        return toDTOList(reviewRepository.findAllByOrderByCreatedAtDesc());
+        return toDTOList(reviewRepository.findAllByOrderByCreatedAtDesc(), null, true);
     }
 
     @Override
@@ -510,7 +628,9 @@ public class ReviewServiceImpl implements ReviewService {
         Destination destination = review.getDestination();
         List<ReviewImage> imgs = reviewImageRepository.findByReview_ReviewIdOrderByDisplayOrderAscImageIdAsc(review.getReviewId());
         for (ReviewImage img : imgs) {
-            mediaStorageService.deleteLocalMediaIfManaged(img.getImageUrl());
+            if (!reviewImageRepository.existsByImageUrlAndReview_ReviewIdNot(img.getImageUrl(), review.getReviewId())) {
+                mediaStorageService.deleteLocalMediaIfManaged(img.getImageUrl());
+            }
         }
         reviewImageRepository.deleteByReview_ReviewId(review.getReviewId());
         helpfulVoteRepository.deleteByReview_ReviewId(review.getReviewId());
@@ -520,21 +640,40 @@ public class ReviewServiceImpl implements ReviewService {
         recomputeDestinationRating(destination);
     }
 
-    private void syncReviewImagesIfProvided(Review review, ReviewRequest req) {
+    private List<String> validateReviewImagesBeforeSave(Integer existingReviewId, ReviewRequest req) {
         if (req == null || req.getImages() == null) {
-            return;
+            return List.of();
         }
         if (req.getImages().size() > MAX_IMAGES_PER_REVIEW) {
             throw new BadRequestException("You can attach at most " + MAX_IMAGES_PER_REVIEW + " photos per review.");
         }
+        List<String> normalizedUrls = new ArrayList<>(req.getImages().size());
+        for (ReviewImageRequest imgReq : req.getImages()) {
+            String validUrl = mediaStorageService.validateAuthorizedReviewImageUrl(imgReq.imageUrl());
+            boolean ownedByOther = existingReviewId == null
+                    ? reviewImageRepository.existsByImageUrl(validUrl)
+                    : reviewImageRepository.existsByImageUrlAndReview_ReviewIdNot(validUrl, existingReviewId);
+            if (ownedByOther) {
+                throw new BadRequestException("This media file belongs to another review and cannot be attached.");
+            }
+            normalizedUrls.add(validUrl);
+        }
+        return normalizedUrls;
+    }
+
+    private void syncReviewImagesIfProvided(Review review, ReviewRequest req, List<String> normalizedUrls) {
+        if (req == null || req.getImages() == null) {
+            return;
+        }
+        List<String> urlsToPersist = (normalizedUrls != null && normalizedUrls.size() == req.getImages().size())
+                ? normalizedUrls
+                : validateReviewImagesBeforeSave(review.getReviewId(), req);
+
         List<ReviewImage> previous = reviewImageRepository.findByReview_ReviewIdOrderByDisplayOrderAscImageIdAsc(review.getReviewId());
-        java.util.Set<String> keptUrls = req.getImages().stream()
-                .map(ReviewImageRequest::imageUrl)
-                .filter(u -> u != null && !u.isBlank())
-                .map(String::trim)
-                .collect(Collectors.toSet());
+        java.util.Set<String> keptUrls = new java.util.HashSet<>(urlsToPersist);
         for (ReviewImage old : previous) {
-            if (!keptUrls.contains(old.getImageUrl())) {
+            if (!keptUrls.contains(old.getImageUrl())
+                    && !reviewImageRepository.existsByImageUrlAndReview_ReviewIdNot(old.getImageUrl(), review.getReviewId())) {
                 mediaStorageService.deleteLocalMediaIfManaged(old.getImageUrl());
             }
         }
@@ -542,8 +681,9 @@ public class ReviewServiceImpl implements ReviewService {
         reviewImageRepository.flush();
 
         int order = 0;
-        for (ReviewImageRequest imgReq : req.getImages()) {
-            String validUrl = mediaStorageService.validateSafeMediaUrl(imgReq.imageUrl());
+        for (int i = 0; i < req.getImages().size(); i++) {
+            ReviewImageRequest imgReq = req.getImages().get(i);
+            String validUrl = urlsToPersist.get(i);
             ReviewImage img = new ReviewImage();
             img.setReview(review);
             img.setImageUrl(validUrl);
@@ -615,7 +755,7 @@ public class ReviewServiceImpl implements ReviewService {
         }
     }
 
-    private List<ReviewDTO> toDTOList(List<Review> reviews) {
+    private List<ReviewDTO> toDTOList(List<Review> reviews, Integer viewerUserId, boolean includeModerationMeta) {
         if (reviews == null || reviews.isEmpty()) {
             return List.of();
         }
@@ -627,9 +767,19 @@ public class ReviewServiceImpl implements ReviewService {
                         img -> img.getReview().getReviewId(),
                         Collectors.mapping(this::toImageDTO, Collectors.toList())
                 ));
+        java.util.Set<Integer> votedIds = viewerUserId != null
+                ? new java.util.HashSet<>(helpfulVoteRepository.findVotedReviewIds(viewerUserId, ids))
+                : java.util.Set.of();
         List<ReviewDTO> result = new ArrayList<>(reviews.size());
         for (Review r : reviews) {
-            result.add(toDTOWithImages(r, imagesByReviewId.getOrDefault(r.getReviewId(), List.of())));
+            ReviewDTO dto = toDTOWithImages(r, imagesByReviewId.getOrDefault(r.getReviewId(), List.of()));
+            dto.setVotedByCurrentUser(viewerUserId != null && votedIds.contains(r.getReviewId()));
+            if (!includeModerationMeta) {
+                dto.setReported(null);
+                dto.setReportCount(null);
+                dto.setReportReason(null);
+            }
+            result.add(dto);
         }
         return result;
     }
@@ -666,6 +816,7 @@ public class ReviewServiceImpl implements ReviewService {
                 review.getCreatedAt(),
                 review.getUpdatedAt()
         );
+        dto.setUserProfileImageUrl(review.getUser().getProfileImageUrl());
         dto.setDestinationName(review.getDestination().getName());
         dto.setRecommended(review.getRecommended());
         dto.setRecommendationReason(review.getRecommendationReason());

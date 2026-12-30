@@ -70,4 +70,22 @@ public interface ReviewRepository extends JpaRepository<Review, Integer> {
 
     @Query("SELECT r.booking.bookingId FROM Review r WHERE r.booking.bookingId IN :bookingIds")
     List<Integer> findReviewedBookingIds(@Param("bookingIds") List<Integer> bookingIds);
+
+    @EntityGraph(attributePaths = {"user", "destination", "travelPackage", "booking"})
+    @Query("SELECT r FROM Review r WHERE r.destination.destinationId = :destinationId " +
+           "AND (:rating IS NULL OR r.rating = :rating) " +
+           "AND (:recommended IS NULL OR " +
+           "     (:recommended = true AND (r.recommended IS NULL OR r.recommended = true)) OR " +
+           "     (:recommended = false AND r.recommended = false)) " +
+           "AND (:withPhotos = false OR EXISTS (SELECT 1 FROM ReviewImage ri WHERE ri.review.reviewId = r.reviewId))")
+    Page<Review> findFilteredByDestination(
+            @Param("destinationId") Integer destinationId,
+            @Param("rating") Integer rating,
+            @Param("recommended") Boolean recommended,
+            @Param("withPhotos") boolean withPhotos,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(DISTINCT r.reviewId) FROM Review r WHERE r.destination.destinationId = :destinationId " +
+           "AND EXISTS (SELECT 1 FROM ReviewImage ri WHERE ri.review.reviewId = r.reviewId)")
+    long countWithPhotosByDestinationId(@Param("destinationId") Integer destinationId);
 }

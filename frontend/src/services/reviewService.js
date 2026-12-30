@@ -4,10 +4,25 @@ export const reviewService = {
   getForDestination: (destinationId, sortBy = 'recent') =>
     apiRequest(`/destinations/${destinationId}/reviews?sortBy=${encodeURIComponent(sortBy)}`),
 
-  getPageForDestination: (destinationId, sortBy = 'recent', page = 0, size = 6) =>
-    apiRequest(
-      `/destinations/${destinationId}/reviews/page?sortBy=${encodeURIComponent(sortBy)}&page=${page}&size=${size}`
-    ),
+  getPageForDestination: (destinationId, sortOrOptions = 'recent', page = 0, size = 6, token = null) => {
+    const opts =
+      typeof sortOrOptions === 'object' && sortOrOptions !== null
+        ? sortOrOptions
+        : { sortBy: sortOrOptions, page, size, token };
+    const query = new URLSearchParams({
+      sortBy: opts.sortBy || 'recent',
+      page: String(opts.page ?? 0),
+      size: String(opts.size ?? 6),
+    });
+    if (opts.rating != null && opts.rating !== '') query.set('rating', String(opts.rating));
+    if (opts.recommended !== null && opts.recommended !== undefined && opts.recommended !== '') {
+      query.set('recommended', String(opts.recommended));
+    }
+    if (opts.withPhotos) query.set('withPhotos', 'true');
+    return apiRequest(`/destinations/${destinationId}/reviews/page?${query.toString()}`, {
+      token: opts.token || undefined,
+    });
+  },
 
   getSummaryForDestination: (destinationId) =>
     apiRequest(`/destinations/${destinationId}/reviews/summary`),

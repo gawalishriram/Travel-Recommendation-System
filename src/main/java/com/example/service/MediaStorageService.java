@@ -1,11 +1,14 @@
 package com.example.service;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -14,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+
+import javax.imageio.ImageIO;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -141,6 +146,8 @@ public class MediaStorageService {
             throw new BadRequestException("Unsupported file extension: " + ext);
         }
 
+        byte[] validatedBytes = readAndValidateBinaryContent(file, spec, contentType);
+
         Files.createDirectories(spec.localDirectory());
         String safeFileName = UUID.randomUUID() + ext;
         Path targetPath = spec.localDirectory().resolve(safeFileName).normalize();
@@ -148,7 +155,7 @@ public class MediaStorageService {
             throw new BadRequestException("Invalid target upload path.");
         }
 
-        Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+        Files.write(targetPath, validatedBytes);
 
         return new StoredMedia(
                 spec.localUrlPrefix() + safeFileName,
@@ -156,7 +163,7 @@ public class MediaStorageService {
                 "LOCAL",
                 file.getOriginalFilename() != null ? file.getOriginalFilename() : safeFileName,
                 contentType,
-                file.getSize()
+                (long) validatedBytes.length
         );
     }
 
@@ -199,6 +206,124 @@ public class MediaStorageService {
             return trimmed;
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Invalid media URL format.");
+        }
+    }
+
+    /**
+     * Restricts review photographs to authorized review storage paths (or active HTTPS Cloudinary URLs).
+     */
+    public String validateAuthorizedReviewImageUrl(String rawUrl) {
+        String trimmed = validateSafeMediaUrl(rawUrl);
+        if (trimmed.startsWith("/uploads/")) {
+            if (!trimmed.startsWith("/uploads/reviews/") || trimmed.equals("/uploads/reviews/")) {
+                throw new BadRequestException("Unauthorized review image storage path.");
+            }
+            String filePart = trimmed.substring("/uploads/reviews/".length());
+            if (filePart.contains("/") || filePart.contains("?") || filePart.contains("#")) {
+                throw new BadRequestException("Invalid review image path.");
+            }
+            return trimmed;
+        }
+        URI uri = URI.create(trimmed);
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+        if (!"https".equals(scheme) || !isCloudinaryActive() || !"res.cloudinary.com".equals(host)) {
+            throw new BadRequestException("Review images must come from an authorized review upload.");
+        }
+        if (!cloudName.isBlank()) {
+            String path = uri.getPath() != null ? uri.getPath() : "";
+            if (!path.startsWith("/" + cloudName + "/")) {
+                throw new BadRequestException("Review image URL does not belong to the configured media provider.");
+            }
+        }
+        return trimmed;
+    }
+
+    private byte[] readAndValidateBinaryContent(MultipartFile file, PurposeSpec spec, String contentType) throws IOException {
+        byte[] bytes = readBoundedBytes(file, spec.maxBytes());
+        if (bytes.length == 0) {
+            throw new BadRequestException("Uploaded media file is empty.");
+        }
+        if ("image".equals(spec.resourceType())) {
+            validateImageBinary(bytes, contentType);
+        } else if ("video".equals(spec.resourceType())) {
+            validateVideoBinary(bytes, contentType);
+        }
+        return bytes;
+    }
+
+    private byte[] readBoundedBytes(MultipartFile file, long maxBytes) throws IOException {
+        long maxAllowed = Math.min(maxBytes, 60L * 1024 * 1024);
+        try (InputStream in = file.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxAllowed) {
+                    long maxMb = Math.max(1L, maxBytes / (1024L * 1024L));
+                    throw new BadRequestException("File size must not exceed " + maxMb + " MB.");
+                }
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private void validateImageBinary(byte[] bytes, String contentType) {
+        boolean isJpeg = bytes.length >= 3
+                && (bytes[0] & 0xFF) == 0xFF
+                && (bytes[1] & 0xFF) == 0xD8
+                && (bytes[2] & 0xFF) == 0xFF;
+        boolean isPng = bytes.length >= 8
+                && (bytes[0] & 0xFF) == 0x89
+                && bytes[1] == 0x50
+                && bytes[2] == 0x4E
+                && bytes[3] == 0x47
+                && bytes[4] == 0x0D
+                && bytes[5] == 0x0A
+                && bytes[6] == 0x1A
+                && bytes[7] == 0x0A;
+        boolean isWebp = bytes.length >= 16
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P'
+                && bytes[12] == 'V' && bytes[13] == 'P' && bytes[14] == '8';
+
+        boolean matchesDeclared = switch (contentType) {
+            case "image/jpeg", "image/jpg" -> isJpeg;
+            case "image/png" -> isPng;
+            case "image/webp" -> isWebp;
+            default -> false;
+        };
+        if (!matchesDeclared) {
+            throw new BadRequestException("Uploaded file content does not match declared image type.");
+        }
+        if (isJpeg || isPng) {
+            try {
+                BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(bytes));
+                if (decoded == null || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
+                    throw new BadRequestException("Uploaded file is not a valid readable image.");
+                }
+            } catch (BadRequestException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new BadRequestException("Uploaded file is not a valid readable image.");
+            }
+        }
+    }
+
+    private void validateVideoBinary(byte[] bytes, String contentType) {
+        boolean isMp4 = bytes.length >= 12
+                && bytes[4] == 'f' && bytes[5] == 't' && bytes[6] == 'y' && bytes[7] == 'p';
+        boolean isWebm = bytes.length >= 4
+                && (bytes[0] & 0xFF) == 0x1A
+                && (bytes[1] & 0xFF) == 0x45
+                && (bytes[2] & 0xFF) == 0xDF
+                && (bytes[3] & 0xFF) == 0xA3;
+        boolean matches = ("video/mp4".equals(contentType) && isMp4)
+                || ("video/webm".equals(contentType) && isWebm);
+        if (!matches) {
+            throw new BadRequestException("Uploaded file content does not match declared video type.");
         }
     }
 

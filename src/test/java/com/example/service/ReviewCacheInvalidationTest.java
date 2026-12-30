@@ -3,8 +3,11 @@ package com.example.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -14,13 +17,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.support.SimpleCacheManager;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.example.config.CacheConfig;
 import com.example.dto.ReviewRequest;
 import com.example.enums.ApprovalStatus;
 import com.example.enums.Role;
+import com.example.exception.ConflictException;
 import com.example.model.Destination;
 import com.example.model.Review;
+import com.example.model.ReviewHelpfulVote;
 import com.example.model.User;
 import com.example.repository.BookingRepository;
 import com.example.repository.DestinationRepository;
@@ -34,8 +40,10 @@ class ReviewCacheInvalidationTest {
 
     private CacheManager cacheManager;
     private ReviewRepository reviewRepository;
+    private ReviewHelpfulVoteRepository helpfulVoteRepository;
     private DestinationRepository destinationRepository;
     private UserRepository userRepository;
+    private ModerationAuditService auditService;
     private ReviewServiceImpl reviewService;
 
     private User traveler;
@@ -48,14 +56,14 @@ class ReviewCacheInvalidationTest {
         cacheManager = manager;
         reviewRepository = mock(ReviewRepository.class);
         ReviewImageRepository imageRepository = mock(ReviewImageRepository.class);
-        ReviewHelpfulVoteRepository helpfulVoteRepository = mock(ReviewHelpfulVoteRepository.class);
+        helpfulVoteRepository = mock(ReviewHelpfulVoteRepository.class);
         ReviewReportRepository reportRepository = mock(ReviewReportRepository.class);
         userRepository = mock(UserRepository.class);
         destinationRepository = mock(DestinationRepository.class);
         BookingRepository bookingRepository = mock(BookingRepository.class);
         NotificationService notificationService = mock(NotificationService.class);
         MediaStorageService mediaStorageService = mock(MediaStorageService.class);
-        ModerationAuditService auditService = mock(ModerationAuditService.class);
+        auditService = mock(ModerationAuditService.class);
 
         reviewService = new ReviewServiceImpl(
                 reviewRepository,
@@ -158,5 +166,51 @@ class ReviewCacheInvalidationTest {
 
         assertEquals(0.0, destination.getRating());
         assertOnlyReviewAffectedCachesCleared();
+    }
+
+    @Test
+    void concurrentDuplicateHelpfulVoteTranslatesToConflict() {
+        User author = new User();
+        author.setUserId(11);
+        author.setName("Author");
+        author.setRole(Role.ROLE_USER);
+
+        Review review = new Review();
+        review.setReviewId(100);
+        review.setUser(author);
+        review.setDestination(destination);
+        review.setRating(5);
+
+        when(reviewRepository.findById(100)).thenReturn(Optional.of(review));
+        when(helpfulVoteRepository.findByReview_ReviewIdAndUser_UserId(100, 10)).thenReturn(Optional.empty());
+        when(helpfulVoteRepository.saveAndFlush(any(ReviewHelpfulVote.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate uk_review_helpful_user"));
+
+        assertThrows(ConflictException.class, () -> reviewService.toggleHelpfulVote(100, 10));
+    }
+
+    @Test
+    void dismissReviewReportRecordsModerationAuditEntry() {
+        Review review = new Review();
+        review.setReviewId(100);
+        review.setUser(traveler);
+        review.setDestination(destination);
+        review.setRating(4);
+        review.setReported(true);
+        review.setReportCount(1);
+        review.setReportReason("Spam");
+
+        when(reviewRepository.findById(100)).thenReturn(Optional.of(review));
+
+        reviewService.dismissReviewReport(100, 99);
+
+        verify(auditService).record(
+                eq(99),
+                eq("REVIEW"),
+                eq(100),
+                eq("DISMISSED_REPORT"),
+                eq("Report dismissed by administrator"),
+                any()
+        );
     }
 }

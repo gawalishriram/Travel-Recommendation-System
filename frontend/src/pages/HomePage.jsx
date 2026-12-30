@@ -49,6 +49,7 @@ function DestinationCard({ item, isFav, onToggleWishlist, showWishlistBtn = fals
             <span className="badge bg-dark bg-opacity-75 text-white rounded-pill px-2 py-2">
               <i className="fa-solid fa-star text-warning me-1" />
               {Number(item.rating).toFixed(1)}
+              {item.reviewCount > 0 ? ` (${item.reviewCount})` : ''}
             </span>
           )}
           {showWishlistBtn && (

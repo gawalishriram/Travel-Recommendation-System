@@ -288,11 +288,20 @@ export default function RecommendationsPage() {
                     <div className="p-3 d-flex flex-column flex-grow-1">
                       <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
                         <h5 className="fw-bold mb-0">{d.name}</h5>
-                        {d.distanceKm != null && (
-                          <span className="badge bg-info-subtle text-info-emphasis rounded-pill text-nowrap">
-                            ~{Math.round(d.distanceKm)} km
-                          </span>
-                        )}
+                        <div className="d-flex align-items-center gap-1 flex-shrink-0">
+                          {d.rating > 0 && (
+                            <span className="badge bg-light text-dark border rounded-pill text-nowrap">
+                              <i className="fa-solid fa-star text-warning me-1" />
+                              {Number(d.rating).toFixed(1)}
+                              {d.reviewCount > 0 ? ` (${d.reviewCount})` : ''}
+                            </span>
+                          )}
+                          {d.distanceKm != null && (
+                            <span className="badge bg-info-subtle text-info-emphasis rounded-pill text-nowrap">
+                              ~{Math.round(d.distanceKm)} km
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <small className="text-muted mb-2">
                         {d.category} · {d.season} · ₹{formatCurrency(d.budget)}/person

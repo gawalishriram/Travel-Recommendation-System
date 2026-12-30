@@ -5,11 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import javax.imageio.ImageIO;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockMultipartFile;
 
 import com.example.config.FileStorageConfig;
 import com.example.exception.BadRequestException;
@@ -74,5 +82,54 @@ class MediaStorageServiceTest {
         assertThrows(BadRequestException.class, () -> service.validateSafeMediaUrl("/uploads/../etc/passwd"));
         assertThrows(BadRequestException.class, () ->
                 service.createUploadSignature("destination_video", "video/mp4", 60L * 1024 * 1024, false, true, false));
+    }
+
+    @Test
+    void localImageUploadValidatesActualBinaryContentAndAuthorizedReviewUrls() throws IOException {
+        FileStorageConfig cfg = new FileStorageConfig(tempDir.resolve("destinations").toString());
+        MediaStorageService localService = new MediaStorageService(cfg, "local", "", "", "", "travelai", 50);
+
+        ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+        BufferedImage tiny = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        assertTrue(ImageIO.write(tiny, "png", pngOut));
+        MockMultipartFile validPng = new MockMultipartFile(
+                "file", "beach.png", "image/png", pngOut.toByteArray()
+        );
+        MediaStorageService.StoredMedia stored = localService.storeLocalMedia("review_image", validPng, true, false, false);
+        assertTrue(stored.url().startsWith("/uploads/reviews/"));
+        assertTrue(Files.exists(cfg.getReviewUploadDirectory().resolve(stored.storageKey())));
+
+        // Reject HTML/script spoofed as JPEG
+        MockMultipartFile spoofedHtml = new MockMultipartFile(
+                "file", "evil.jpg", "image/jpeg", "<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8)
+        );
+        assertThrows(BadRequestException.class, () ->
+                localService.storeLocalMedia("review_image", spoofedHtml, true, false, false));
+
+        // Reject PNG bytes masquerading with image/jpeg Content-Type
+        MockMultipartFile mismatchedMime = new MockMultipartFile(
+                "file", "fake.jpg", "image/jpeg", pngOut.toByteArray()
+        );
+        assertThrows(BadRequestException.class, () ->
+                localService.storeLocalMedia("review_image", mismatchedMime, true, false, false));
+
+        // Authorized review URL checks
+        assertEquals("/uploads/reviews/sample.webp", localService.validateAuthorizedReviewImageUrl("/uploads/reviews/sample.webp"));
+        assertThrows(BadRequestException.class, () ->
+                localService.validateAuthorizedReviewImageUrl("/uploads/destinations/dest.jpg"));
+        assertThrows(BadRequestException.class, () ->
+                localService.validateAuthorizedReviewImageUrl("http://evil.example/pixel.png"));
+        assertThrows(BadRequestException.class, () ->
+                localService.validateAuthorizedReviewImageUrl("https://evil.example/pixel.png"));
+
+        MediaStorageService cloudService = new MediaStorageService(
+                cfg, "cloudinary", "demo-cloud", "key", "secret", "travelai", 50
+        );
+        assertEquals(
+                "https://res.cloudinary.com/demo-cloud/image/upload/v1/review.webp",
+                cloudService.validateAuthorizedReviewImageUrl("https://res.cloudinary.com/demo-cloud/image/upload/v1/review.webp")
+        );
+        assertThrows(BadRequestException.class, () ->
+                cloudService.validateAuthorizedReviewImageUrl("https://res.cloudinary.com/other-cloud/image/upload/v1/review.webp"));
     }
 }
