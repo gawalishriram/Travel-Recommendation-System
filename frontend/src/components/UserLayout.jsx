@@ -79,7 +79,6 @@ export default function UserLayout({
           </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Traveler navigation">
         <div className="sidebar-section-label">Explore</div>
         <NavLink to="/home" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-house" />
@@ -132,14 +131,11 @@ export default function UserLayout({
           <i className="fa-solid fa-headset" />
           <span>Support &amp; Inquiries</span>
         </NavLink>
-        </nav>
 
-        <div className="sidebar-footer">
-          <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
-            <i className="fa-solid fa-right-from-bracket" />
-            <span>Logout</span>
-          </button>
-        </div>
+        <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
+          <i className="fa-solid fa-right-from-bracket" />
+          <span>Logout</span>
+        </button>
       </aside>
 
       <div

@@ -81,7 +81,6 @@ export default function AdminLayout({
           </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Admin navigation">
         <div className="sidebar-section-label">Overview</div>
         <NavLink to="/admin/dashboard" onClick={() => setSidebarOpen(false)}>
           <i className="fa-solid fa-chart-line" />
@@ -176,14 +175,11 @@ export default function AdminLayout({
           <i className="fa-solid fa-user-shield" />
           <span>Profile</span>
         </NavLink>
-        </nav>
 
-        <div className="sidebar-footer">
-          <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
-            <i className="fa-solid fa-right-from-bracket" />
-            <span>Logout</span>
-          </button>
-        </div>
+        <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
+          <i className="fa-solid fa-right-from-bracket" />
+          <span>Logout</span>
+        </button>
       </aside>
 
       <div
