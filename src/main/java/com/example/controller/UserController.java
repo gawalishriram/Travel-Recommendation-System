@@ -167,12 +167,29 @@ public class UserController {
 
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, Object>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        return ResponseEntity.ok(userService.forgotPassword(request));
+        passwordResetService.requestPasswordReset(request.getEmail());
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "If an account exists with this email address, you will receive a verification code."
+        ));
     }
 
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        userService.resetPassword(request);
+        if (request.getEmail() != null && !request.getEmail().isBlank()) {
+            passwordResetService.resetPasswordWithOtp(
+                    request.getEmail(),
+                    request.getToken(),
+                    request.getNewPassword(),
+                    request.getNewPassword()
+            );
+        } else {
+            passwordResetService.resetPassword(
+                    request.getToken(),
+                    request.getNewPassword(),
+                    request.getNewPassword()
+            );
+        }
         return ResponseEntity.ok(new ApiResponse(
                 true,
                 "Password has been reset successfully. You can now login with your new password."

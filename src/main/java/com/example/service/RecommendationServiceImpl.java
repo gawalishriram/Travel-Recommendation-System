@@ -174,10 +174,17 @@ public class RecommendationServiceImpl implements RecommendationService {
                     .toList();
         }
 
+        List<Destination> latestEntities = approved.stream()
+                .sorted(Comparator
+                        .comparing((Destination d) -> d.getDestinationId() != null ? d.getDestinationId() : 0, Comparator.reverseOrder()))
+                .limit(6)
+                .toList();
+
         List<Destination> allNeeded = new ArrayList<>();
         allNeeded.addAll(trendingEntities);
         allNeeded.addAll(budgetEntities);
         allNeeded.addAll(weekendEntities);
+        allNeeded.addAll(latestEntities);
         BatchMeta meta = loadBatchMeta(allNeeded);
 
         List<DestinationDTO> trending = trendingEntities.stream()
@@ -189,12 +196,16 @@ public class RecommendationServiceImpl implements RecommendationService {
         List<DestinationDTO> weekendGetaways = weekendEntities.stream()
                 .map(d -> toDTO(d, null, null, 1, false, meta))
                 .toList();
+        List<DestinationDTO> latest = latestEntities.stream()
+                .map(d -> toDTO(d, null, null, 1, false, meta))
+                .toList();
 
         Map<String, List<DestinationDTO>> sections = new LinkedHashMap<>();
         sections.put("recommendedForYou", recommended);
         sections.put("trending", trending);
         sections.put("budgetFriendly", budgetFriendly);
         sections.put("weekendGetaways", weekendGetaways);
+        sections.put("latest", latest);
 
         if (userId == null && cacheManager != null) {
             Cache cache = cacheManager.getCache("publicDiscoverySections");

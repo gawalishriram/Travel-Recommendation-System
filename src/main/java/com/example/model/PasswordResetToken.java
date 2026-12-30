@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
     name = "password_reset_tokens",
     indexes = {
         @Index(name = "idx_prt_email", columnList = "email"),
-        @Index(name = "idx_prt_token_hash", columnList = "tokenHash", unique = true)
+        @Index(name = "idx_prt_token_hash", columnList = "token_hash", unique = true)
     }
 )
 public class PasswordResetToken {
@@ -30,7 +30,7 @@ public class PasswordResetToken {
     @Column(nullable = false, length = 20)
     private String accountType; // "USER" or "ADMIN"
 
-    @Column(nullable = false, unique = true, length = 64)
+    @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     private String tokenHash;
 
     @Column(nullable = false)

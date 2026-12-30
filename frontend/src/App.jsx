@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { AdminRoute, ContributorRoute, UserRoute } from './components/ProtectedRoute';
@@ -60,11 +60,61 @@ function RouteLoader() {
   );
 }
 
+function RouteMeta() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const privatePrefixes = [
+      '/admin',
+      '/contributor',
+      '/dashboard',
+      '/favorites',
+      '/wishlist',
+      '/bookings',
+      '/profile',
+      '/trip-planner',
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/reset-password',
+    ];
+    const isPrivate = privatePrefixes.some((p) => pathname.startsWith(p));
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement('meta');
+      robots.setAttribute('name', 'robots');
+      document.head.appendChild(robots);
+    }
+    robots.setAttribute('content', isPrivate ? 'noindex, nofollow' : 'index, follow');
+
+    const titles = {
+      '/': 'TravelAI | Discover Your Next Adventure',
+      '/home': 'TravelAI | Traveler Home',
+      '/destinations': 'Explore Destinations | TravelAI',
+      '/packages': 'Travel Packages | TravelAI',
+      '/trip-finder': 'Smart Trip Finder | TravelAI',
+      '/recommendations': 'Recommendations | TravelAI',
+      '/about': 'About TravelAI',
+      '/contact': 'Contact TravelAI',
+      '/login': 'Sign In | TravelAI',
+      '/admin/login': 'Admin Portal | TravelAI',
+      '/register': 'Create Account | TravelAI',
+      '/dashboard': 'Traveler Dashboard | TravelAI',
+      '/contributor/dashboard': 'Contributor Dashboard | TravelAI',
+      '/admin/dashboard': 'Admin Dashboard | TravelAI',
+    };
+    if (titles[pathname]) {
+      document.title = titles[pathname];
+    }
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
+          <RouteMeta />
           <Suspense fallback={<RouteLoader />}>
             <Routes>
               {/* Public & Adaptive Discovery Routes */}

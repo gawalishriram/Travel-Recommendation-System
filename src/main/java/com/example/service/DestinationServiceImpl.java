@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -22,6 +24,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.example.dto.DestinationDTO;
 import com.example.dto.DestinationImageDTO;
@@ -54,6 +58,7 @@ public class DestinationServiceImpl implements DestinationService {
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
     private RecentlyViewedRepository recentlyViewedRepository;
+    private CacheManager cacheManager;
 
     public DestinationServiceImpl(
             DestinationRepository destinationRepository,
@@ -73,6 +78,35 @@ public class DestinationServiceImpl implements DestinationService {
     @Autowired(required = false)
     public void setRecentlyViewedRepository(RecentlyViewedRepository recentlyViewedRepository) {
         this.recentlyViewedRepository = recentlyViewedRepository;
+    }
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private void evictCatalogCachesAfterCommit() {
+        if (cacheManager == null) {
+            return;
+        }
+        Runnable evict = () -> {
+            for (String name : List.of("publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard")) {
+                Cache cache = cacheManager.getCache(name);
+                if (cache != null) {
+                    cache.clear();
+                }
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evict.run();
+                }
+            });
+        } else {
+            evict.run();
+        }
     }
 
     @Override
@@ -132,6 +166,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO addDestination(DestinationDTO destinationDTO) {
         return createDestination(destinationDTO, null, true);
     }
@@ -162,6 +197,7 @@ public class DestinationServiceImpl implements DestinationService {
 
         Destination saved = destinationRepository.save(destination);
         syncImages(saved, dto);
+        evictCatalogCachesAfterCommit();
 
         if (!isAdmin && saved.getCreatedBy() != null) {
             notificationService.notifyUser(
@@ -187,6 +223,7 @@ public class DestinationServiceImpl implements DestinationService {
 
     @Override
     @Transactional
+    @CacheEvict(value = {"publicDestinations", "destinationFilters", "publicDiscoverySections", "adminDashboard"}, allEntries = true)
     public DestinationDTO updateDestination(Integer id, DestinationDTO destinationDTO) {
         return updateDestinationWithActor(id, destinationDTO, null, true);
     }
@@ -246,6 +283,7 @@ public class DestinationServiceImpl implements DestinationService {
         }
         Destination saved = destinationRepository.save(existing);
         syncImages(saved, dto);
+        evictCatalogCachesAfterCommit();
         return convertToDTO(destinationRepository.findById(saved.getDestinationId()).orElse(saved));
     }
 
@@ -271,6 +309,7 @@ public class DestinationServiceImpl implements DestinationService {
             }
         }
         destinationRepository.delete(existing);
+        evictCatalogCachesAfterCommit();
     }
 
     @Override
@@ -298,6 +337,7 @@ public class DestinationServiceImpl implements DestinationService {
         dest.setApprovedByAdminId(adminId);
         dest.setApprovedAt(new Timestamp(System.currentTimeMillis()));
         Destination saved = destinationRepository.save(dest);
+        evictCatalogCachesAfterCommit();
 
         if (saved.getCreatedBy() != null) {
             notificationService.notifyUser(
@@ -332,6 +372,7 @@ public class DestinationServiceImpl implements DestinationService {
             dest.setRejectionReason(reason.trim());
         }
         Destination saved = destinationRepository.save(dest);
+        evictCatalogCachesAfterCommit();
 
         if (saved.getCreatedBy() != null) {
             notificationService.notifyUser(
@@ -354,7 +395,9 @@ public class DestinationServiceImpl implements DestinationService {
         Destination dest = destinationRepository.findById(id)
                 .orElseThrow(() -> new DestinationNotFoundException("Destination not found"));
         dest.setActive(active);
-        return convertToDTO(destinationRepository.save(dest));
+        DestinationDTO updated = convertToDTO(destinationRepository.save(dest));
+        evictCatalogCachesAfterCommit();
+        return updated;
     }
 
     @Override
@@ -640,23 +683,15 @@ public class DestinationServiceImpl implements DestinationService {
     @Transactional(readOnly = true)
     @Cacheable(value = "destinationFilters", key = "'all'")
     public Map<String, List<String>> getAvailableFilterOptions() {
-        List<Destination> approved = destinationRepository
-                .findByApprovalStatusAndActiveTrueOrderByPopularityScoreDescRatingDesc(ApprovalStatus.APPROVED);
-        Set<String> categories = new LinkedHashSet<>();
-        Set<String> seasons = new LinkedHashSet<>();
-        Set<String> countries = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        Set<String> states = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        for (Destination d : approved) {
-            if (d.getCategory() != null && !d.getCategory().isBlank()) categories.add(d.getCategory().trim());
-            if (d.getSeason() != null && !d.getSeason().isBlank()) seasons.add(d.getSeason().trim());
-            if (d.getCountry() != null && !d.getCountry().isBlank()) countries.add(d.getCountry().trim());
-            if (d.getState() != null && !d.getState().isBlank()) states.add(d.getState().trim());
-        }
+        List<String> countries = destinationRepository.findDistinctApprovedCountries();
+        List<String> states = destinationRepository.findDistinctApprovedStates();
+        List<String> categories = destinationRepository.findDistinctApprovedCategories();
+        List<String> seasons = destinationRepository.findDistinctApprovedSeasons();
         return Map.of(
-                "countries", new ArrayList<>(countries),
-                "states", new ArrayList<>(states),
-                "categories", new ArrayList<>(categories),
-                "seasons", new ArrayList<>(seasons)
+                "countries", countries != null ? countries : List.of(),
+                "states", states != null ? states : List.of(),
+                "categories", categories != null ? categories : List.of(),
+                "seasons", seasons != null ? seasons : List.of()
         );
     }
 

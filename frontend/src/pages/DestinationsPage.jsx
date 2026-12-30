@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../services/api';
 import { destinationService } from '../services/destinationService';
@@ -40,6 +40,7 @@ export default function DestinationsPage() {
   const navigate = useNavigate();
 
   const [q, setQ] = useState(searchParams.get('q') || '');
+  const [debouncedQ, setDebouncedQ] = useState(searchParams.get('q') || '');
   const [country, setCountry] = useState(searchParams.get('country') || '');
   const [stateFilter, setStateFilter] = useState(searchParams.get('state') || '');
   const [category, setCategory] = useState(searchParams.get('category') || '');
@@ -57,6 +58,9 @@ export default function DestinationsPage() {
   const [data, setData] = useState({ destinations: [], totalPages: 1, totalElements: 0, currentPage: 0 });
   const [favoriteIds, setFavoriteIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const requestSeqRef = useRef(0);
+  const suggestionSeqRef = useRef(0);
 
   // Explore Near Me + Interactive Map state
   const [nearMeOpen, setNearMeOpen] = useState(false);
@@ -100,6 +104,7 @@ export default function DestinationsPage() {
 
   useEffect(() => {
     const trimmed = q.trim();
+    const seq = ++suggestionSeqRef.current;
     if (trimmed.length < 2) {
       setSuggestions([]);
       return;
@@ -107,17 +112,34 @@ export default function DestinationsPage() {
     const timer = setTimeout(() => {
       destinationService
         .getSuggestions(trimmed)
-        .then((res) => setSuggestions(Array.isArray(res) ? res : []))
-        .catch(() => setSuggestions([]));
+        .then((res) => {
+          if (seq === suggestionSeqRef.current) {
+            setSuggestions(Array.isArray(res) ? res : []);
+          }
+        })
+        .catch(() => {
+          if (seq === suggestionSeqRef.current) {
+            setSuggestions([]);
+          }
+        });
     }, 220);
     return () => clearTimeout(timer);
   }, [q]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+
   const loadDestinations = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
+    setLoadError('');
     try {
       const res = await destinationService.getPaginated({
-        q: q.trim(),
+        q: debouncedQ.trim(),
         country,
         state: stateFilter,
         category,
@@ -129,13 +151,19 @@ export default function DestinationsPage() {
         page,
         size: 9,
       });
+      if (seq !== requestSeqRef.current) return;
       setData(res || { destinations: [], totalPages: 1, totalElements: 0, currentPage: 0 });
     } catch (err) {
-      showToast(err.message || 'Failed to load destinations.', 'error');
+      if (seq !== requestSeqRef.current) return;
+      const msg = err.message || 'Failed to load destinations.';
+      setLoadError(msg);
+      showToast(msg, 'error');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [q, country, stateFilter, category, season, maxBudget, maxDuration, minRating, sortBy, page, showToast]);
+  }, [debouncedQ, country, stateFilter, category, season, maxBudget, maxDuration, minRating, sortBy, page, showToast]);
 
   useEffect(() => {
     loadDestinations();
@@ -556,6 +584,15 @@ export default function DestinationsPage() {
         {/* RESULTS */}
         {loading ? (
           <SkeletonGrid count={6} />
+        ) : loadError ? (
+          <div className="bg-white rounded-4 border border-danger-subtle p-5 text-center">
+            <i className="fa-solid fa-cloud-exclamation fa-3x text-danger mb-3" />
+            <h5 className="fw-bold">Unable to load destinations</h5>
+            <p className="text-muted">{loadError}</p>
+            <button type="button" className="btn btn-primary rounded-pill px-4" onClick={loadDestinations}>
+              <i className="fa-solid fa-rotate-right me-1" /> Retry
+            </button>
+          </div>
         ) : items.length === 0 ? (
           <div className="bg-white rounded-4 border p-5 text-center">
             <i className="fa-solid fa-compass fa-3x text-muted mb-3" />

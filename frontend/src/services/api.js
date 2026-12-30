@@ -64,7 +64,26 @@ export class ApiError extends Error {
 
 const GET_CACHE = new Map();
 const IN_FLIGHT_GET = new Map();
-const DEFAULT_TIMEOUT_MS = 45000;
+const DEFAULT_TIMEOUT_MS = 55000;
+const TRANSIENT_STATUSES = new Set([408, 502, 503, 504]);
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function isRetryableError(err) {
+  if (!err) return false;
+  return err.status === 0 || TRANSIENT_STATUSES.has(err.status);
+}
+
+export async function checkBackendHealth(timeoutMs = 12000) {
+  return apiRequest('/health', {
+    method: 'GET',
+    skipAuthRedirect: true,
+    timeoutMs,
+    retries: 0,
+  });
+}
 
 export function clearApiCache(prefix = '') {
   if (!prefix) {
@@ -89,9 +108,11 @@ export async function apiRequest(path, options = {}) {
     cacheTtlMs = 0,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     skipCacheInvalidation = false,
+    retries,
   } = options;
 
   const upperMethod = String(method || 'GET').toUpperCase();
+  const maxRetries = typeof retries === 'number' ? Math.max(0, retries) : upperMethod === 'GET' ? 2 : 0;
   const requestKey = `${token ? token.slice(-12) : 'anon'}:${path}`;
   const cacheKey = upperMethod === 'GET' && cacheTtlMs > 0 ? requestKey : null;
 
@@ -130,7 +151,7 @@ export async function apiRequest(path, options = {}) {
     ? path
     : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
-  const execute = async () => {
+  const executeOnce = async () => {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
@@ -159,7 +180,16 @@ export async function apiRequest(path, options = {}) {
       if (timer) clearTimeout(timer);
     }
 
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
     const text = await response.text();
+    if (response.ok && contentType.includes('text/html') && !contentType.includes('json')) {
+      throw new ApiError(
+        'Unable to reach the TravelAI backend API (received HTML instead of JSON). Please verify VITE_API_BASE_URL is configured.',
+        502,
+        null
+      );
+    }
+
     let data = null;
     if (text) {
       try {
@@ -183,11 +213,27 @@ export async function apiRequest(path, options = {}) {
       throw new ApiError(message, response.status, data);
     }
 
-    if (cacheKey) {
-      GET_CACHE.set(cacheKey, { data, expiresAt: Date.now() + cacheTtlMs });
-    }
-
     return data;
+  };
+
+  const execute = async () => {
+    let attempt = 0;
+    while (true) {
+      try {
+        const data = await executeOnce();
+        if (cacheKey) {
+          GET_CACHE.set(cacheKey, { data, expiresAt: Date.now() + cacheTtlMs });
+        }
+        return data;
+      } catch (err) {
+        if (attempt < maxRetries && isRetryableError(err)) {
+          attempt += 1;
+          await delay(1500 * attempt);
+          continue;
+        }
+        throw err;
+      }
+    }
   };
 
   if (upperMethod === 'GET') {

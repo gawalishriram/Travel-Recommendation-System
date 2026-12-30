@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { DEFAULT_TRAVEL_FALLBACK, formatCurrency, getImageUrl } from '../services/api';
 import { destinationService } from '../services/destinationService';
@@ -113,6 +113,7 @@ export default function HomePage({ publicHome = false }) {
   const [reviews, setReviews] = useState([]);
   const [favoriteIds, setFavoriteIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('trending');
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,48 +121,59 @@ export default function HomePage({ publicHome = false }) {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchSeason, setSearchSeason] = useState('');
   const [searchBudget, setSearchBudget] = useState('');
+  const suggestionSeqRef = useRef(0);
+
+  const loadHomeData = async (signal = { active: true }) => {
+    setLoading(true);
+    setLoadError('');
+    const token = isUserAuthenticated ? user?.token : null;
+
+    // Optimized: single discovery sections call (no full destination dump) + only 3 packages
+    const [secRes, pkgRes, revRes, recentRes, favRes] = await Promise.allSettled([
+      recommendationService.getSections(token),
+      packageService.getPaginated({ page: 0, size: 3 }),
+      reviewService.getRecentPublic(),
+      token ? destinationService.getRecentlyViewed(token) : Promise.resolve([]),
+      token ? wishlistService.getWishlist(token) : Promise.resolve([]),
+    ]);
+
+    if (!signal.active) return;
+
+    if (secRes.status === 'fulfilled' && secRes.value) {
+      setSections(secRes.value);
+    } else {
+      setSections(null);
+      setLoadError(
+        secRes.reason?.message ||
+          'Unable to reach the TravelAI server. It may be waking up—please try again.'
+      );
+    }
+    const pkgVal = pkgRes.status === 'fulfilled' ? pkgRes.value : null;
+    const pkgList = Array.isArray(pkgVal?.content)
+      ? pkgVal.content
+      : Array.isArray(pkgVal)
+      ? pkgVal
+      : [];
+    setPackages(pkgList);
+    setReviews(revRes.status === 'fulfilled' && Array.isArray(revRes.value) ? revRes.value : []);
+    setRecentlyViewed(recentRes.status === 'fulfilled' && Array.isArray(recentRes.value) ? recentRes.value : []);
+    if (favRes.status === 'fulfilled' && Array.isArray(favRes.value)) {
+      setFavoriteIds(new Set(favRes.value.map((f) => f.destinationId)));
+    }
+    setLoading(false);
+  };
 
   useEffect(() => {
-    let active = true;
-    async function loadHomeData() {
-      setLoading(true);
-      const token = isUserAuthenticated ? user?.token : null;
-
-      // Optimized: single discovery sections call (no full destination dump) + only 3 packages
-      const [secRes, pkgRes, revRes, recentRes, favRes] = await Promise.allSettled([
-        recommendationService.getSections(token),
-        packageService.getPaginated({ page: 0, size: 3 }),
-        reviewService.getRecentPublic(),
-        token ? destinationService.getRecentlyViewed(token) : Promise.resolve([]),
-        token ? wishlistService.getWishlist(token) : Promise.resolve([]),
-      ]);
-
-      if (!active) return;
-
-      setSections(secRes.status === 'fulfilled' && secRes.value ? secRes.value : null);
-      const pkgVal = pkgRes.status === 'fulfilled' ? pkgRes.value : null;
-      const pkgList = Array.isArray(pkgVal?.content)
-        ? pkgVal.content
-        : Array.isArray(pkgVal)
-        ? pkgVal
-        : [];
-      setPackages(pkgList);
-      setReviews(revRes.status === 'fulfilled' && Array.isArray(revRes.value) ? revRes.value : []);
-      setRecentlyViewed(recentRes.status === 'fulfilled' && Array.isArray(recentRes.value) ? recentRes.value : []);
-      if (favRes.status === 'fulfilled' && Array.isArray(favRes.value)) {
-        setFavoriteIds(new Set(favRes.value.map((f) => f.destinationId)));
-      }
-      setLoading(false);
-    }
-
-    loadHomeData();
+    const signal = { active: true };
+    loadHomeData(signal);
     return () => {
-      active = false;
+      signal.active = false;
     };
   }, [isUserAuthenticated, user?.token]);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
+    const seq = ++suggestionSeqRef.current;
     if (trimmed.length < 2) {
       setSuggestions([]);
       return;
@@ -169,8 +181,16 @@ export default function HomePage({ publicHome = false }) {
     const timer = setTimeout(() => {
       destinationService
         .getSuggestions(trimmed)
-        .then((res) => setSuggestions(Array.isArray(res) ? res : []))
-        .catch(() => setSuggestions([]));
+        .then((res) => {
+          if (seq === suggestionSeqRef.current) {
+            setSuggestions(Array.isArray(res) ? res : []);
+          }
+        })
+        .catch(() => {
+          if (seq === suggestionSeqRef.current) {
+            setSuggestions([]);
+          }
+        });
     }, 220);
     return () => clearTimeout(timer);
   }, [searchQuery]);
@@ -195,14 +215,20 @@ export default function HomePage({ publicHome = false }) {
     [sections]
   );
 
+  const latestDestinations = useMemo(
+    () => (sections?.latest || []).slice(0, 6),
+    [sections]
+  );
+
   const discoveryTabs = useMemo(
     () => [
       { id: 'trending', label: 'Trending Now', icon: 'fa-fire', items: trendingDestinations, cta: '/destinations?sortBy=popularity' },
+      { id: 'latest', label: 'Newly Added', icon: 'fa-bolt', items: latestDestinations, cta: '/destinations?sortBy=newest' },
       { id: 'recommended', label: isUserAuthenticated ? 'For You' : 'Top Rated', icon: 'fa-sparkles', items: recommendedDestinations, cta: '/trip-finder' },
       { id: 'budget', label: 'Budget-Friendly', icon: 'fa-wallet', items: budgetDestinations, cta: '/destinations?sortBy=price_asc' },
       { id: 'weekend', label: 'Weekend Escapes', icon: 'fa-compass', items: weekendDestinations, cta: '/destinations?category=Weekend%20Getaways' },
     ],
-    [trendingDestinations, recommendedDestinations, budgetDestinations, weekendDestinations, isUserAuthenticated]
+    [trendingDestinations, latestDestinations, recommendedDestinations, budgetDestinations, weekendDestinations, isUserAuthenticated]
   );
 
   const currentTab = discoveryTabs.find((t) => t.id === activeTab) || discoveryTabs[0];
@@ -271,9 +297,9 @@ export default function HomePage({ publicHome = false }) {
                 Verified Destinations & Curated Travel Packages
               </span>
               <h1 className="display-5 fw-bold mb-3">
-                Discover Places Worth Traveling To
+                Discover Your Next Adventure
               </h1>
-              <p className="lead text-white-50 mb-4 mx-auto" style={{ maxWidth: 680 }}>
+              <p className="lead text-white mb-4 mx-auto opacity-90" style={{ maxWidth: 680 }}>
                 Search approved destinations, explore nearby getaways on an interactive map, compare
                 verified travel packages, and book securely with Razorpay.
               </p>
@@ -361,7 +387,7 @@ export default function HomePage({ publicHome = false }) {
                 </div>
               </form>
 
-              {/* CATEGORY QUICK PILLS */}
+              {/* CATEGORY QUICK PILLS & PRIMARY CTAs */}
               <div className="d-flex flex-wrap justify-content-center gap-2 mt-4">
                 {QUICK_CATEGORIES.map((cat) => (
                   <Link
@@ -373,6 +399,16 @@ export default function HomePage({ publicHome = false }) {
                     {cat.label}
                   </Link>
                 ))}
+              </div>
+              <div className="d-flex flex-wrap justify-content-center gap-3 mt-4">
+                <Link to="/destinations" className="btn btn-light text-primary fw-semibold rounded-pill px-4 py-2 shadow-sm">
+                  <i className="fa-solid fa-earth-americas me-2" />
+                  Explore All Destinations
+                </Link>
+                <Link to="/trip-finder" className="btn btn-outline-light fw-semibold rounded-pill px-4 py-2">
+                  <i className="fa-solid fa-wand-magic-sparkles me-2" />
+                  Smart Trip Finder
+                </Link>
               </div>
             </div>
           </div>
@@ -441,6 +477,19 @@ export default function HomePage({ publicHome = false }) {
 
           {loading ? (
             <SkeletonGrid count={6} />
+          ) : loadError ? (
+            <div className="bg-white rounded-4 p-4 text-center border border-danger-subtle">
+              <i className="fa-solid fa-cloud-exclamation text-danger fs-3 mb-2 d-block" />
+              <p className="fw-semibold text-dark mb-1">Could not load destinations</p>
+              <p className="text-muted small mb-3">{loadError}</p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm rounded-pill px-4"
+                onClick={() => loadHomeData({ active: true })}
+              >
+                <i className="fa-solid fa-rotate-right me-1" /> Retry
+              </button>
+            </div>
           ) : currentTab.items.length === 0 ? (
             <div className="bg-white rounded-4 p-4 text-center text-muted border">
               No approved destinations available in this collection yet.

@@ -104,4 +104,10 @@ public interface DestinationRepository extends JpaRepository<Destination, Intege
 
     @Query("SELECT DISTINCT d.state FROM Destination d WHERE d.approvalStatus = com.example.enums.ApprovalStatus.APPROVED AND (d.active IS NULL OR d.active = true) AND d.state IS NOT NULL AND d.state <> '' ORDER BY d.state")
     List<String> findDistinctApprovedStates();
+
+    @Query("SELECT DISTINCT d.category FROM Destination d WHERE d.approvalStatus = com.example.enums.ApprovalStatus.APPROVED AND (d.active IS NULL OR d.active = true) AND d.category IS NOT NULL AND d.category <> '' ORDER BY d.category")
+    List<String> findDistinctApprovedCategories();
+
+    @Query("SELECT DISTINCT d.season FROM Destination d WHERE d.approvalStatus = com.example.enums.ApprovalStatus.APPROVED AND (d.active IS NULL OR d.active = true) AND d.season IS NOT NULL AND d.season <> '' ORDER BY d.season")
+    List<String> findDistinctApprovedSeasons();
 }

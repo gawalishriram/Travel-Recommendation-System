@@ -70,6 +70,7 @@ export default function DestinationDetailsPage() {
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [alert, setAlert] = useState(null);
 
   // Review form state
@@ -105,6 +106,7 @@ export default function DestinationDetailsPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     setNotFound(false);
+    setLoadError('');
     setRouteOrigin(null);
     setRouteOptions([]);
     setSelectedRouteIndex(0);
@@ -121,6 +123,9 @@ export default function DestinationDetailsPage() {
       ]);
 
       setDestination(destData);
+      if (destData?.name) {
+        document.title = `${destData.name} | TravelAI`;
+      }
       setActiveImgIdx(0);
       setPackages(Array.isArray(pkgData) ? pkgData : []);
       setReviews(Array.isArray(revPageData?.content) ? revPageData.content : []);
@@ -154,8 +159,12 @@ export default function DestinationDetailsPage() {
         );
         setEligibleBooking(completedUnreviewed || null);
       }
-    } catch {
-      setNotFound(true);
+    } catch (err) {
+      if (err?.status === 404) {
+        setNotFound(true);
+      } else {
+        setLoadError(err?.message || 'Unable to reach the TravelAI server. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -391,6 +400,20 @@ export default function DestinationDetailsPage() {
           <div className="bg-white rounded-4 p-5 text-center border">
             <div className="spinner-border text-primary mb-2" />
             <div className="text-muted">Loading destination details...</div>
+          </div>
+        ) : loadError ? (
+          <div className="bg-white rounded-4 p-5 text-center border border-danger-subtle">
+            <i className="fa-solid fa-cloud-exclamation fa-3x text-danger mb-3" />
+            <h4 className="fw-bold">Unable to Load Destination</h4>
+            <p className="text-muted">{loadError}</p>
+            <div className="d-flex justify-content-center gap-2 flex-wrap">
+              <button type="button" className="btn btn-primary rounded-pill px-4" onClick={loadAll}>
+                <i className="fa-solid fa-rotate-right me-1" /> Retry
+              </button>
+              <Link to="/destinations" className="btn btn-outline-secondary rounded-pill px-4">
+                Browse Destinations
+              </Link>
+            </div>
           </div>
         ) : notFound || !destination ? (
           <div className="bg-white rounded-4 p-5 text-center border">
