@@ -4,14 +4,17 @@ import { optimizeImageFiles } from '../utils/imageUtils';
 export const destinationService = {
   getAll: () => apiRequest('/destinations', { cacheTtlMs: 30000 }),
 
-  getPaginated: (params = {}) => {
+  getPaginated: (params = {}, requestOptions = {}) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== null && String(v).trim() !== '') {
         query.set(k, String(v));
       }
     });
-    return apiRequest(`/destinations/page?${query.toString()}`, { cacheTtlMs: 15000 });
+    return apiRequest(`/destinations/page?${query.toString()}`, {
+      cacheTtlMs: 15000,
+      ...requestOptions,
+    });
   },
 
   getFilters: () => apiRequest('/destinations/filters', { cacheTtlMs: 60000 }),
@@ -67,7 +70,8 @@ export const destinationService = {
 
   getSimilar: (id) => apiRequest(`/destinations/${id}/similar`, { cacheTtlMs: 30000 }),
 
-  getById: (id, token) => apiRequest(`/destinations/${id}`, { token }),
+  getById: (id, token, requestOptions = {}) =>
+    apiRequest(`/destinations/${id}`, { token, ...requestOptions }),
 
   create: (payload, token) =>
     apiRequest('/destinations', {

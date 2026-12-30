@@ -113,6 +113,7 @@ export default function HomePage({ publicHome = false }) {
   const [reviews, setReviews] = useState([]);
   const [favoriteIds, setFavoriteIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('trending');
 
@@ -122,22 +123,33 @@ export default function HomePage({ publicHome = false }) {
   const [searchSeason, setSearchSeason] = useState('');
   const [searchBudget, setSearchBudget] = useState('');
   const suggestionSeqRef = useRef(0);
+  const homeSeqRef = useRef(0);
 
-  const loadHomeData = async (signal = { active: true }) => {
+  const loadHomeData = async (signal = { active: true, abortController: null }) => {
+    const seq = ++homeSeqRef.current;
     setLoading(true);
+    setWakingUp(false);
     setLoadError('');
     const token = isUserAuthenticated ? user?.token : null;
+    const reqOpts = {
+      signal: signal.abortController?.signal,
+      onRetry: () => {
+        if (signal.active && seq === homeSeqRef.current) {
+          setWakingUp(true);
+        }
+      },
+    };
 
     // Optimized: single discovery sections call (no full destination dump) + only 3 packages
     const [secRes, pkgRes, revRes, recentRes, favRes] = await Promise.allSettled([
-      recommendationService.getSections(token),
+      recommendationService.getSections(token, reqOpts),
       packageService.getPaginated({ page: 0, size: 3 }),
       reviewService.getRecentPublic(),
       token ? destinationService.getRecentlyViewed(token) : Promise.resolve([]),
       token ? wishlistService.getWishlist(token) : Promise.resolve([]),
     ]);
 
-    if (!signal.active) return;
+    if (!signal.active || seq !== homeSeqRef.current || signal.abortController?.signal?.aborted) return;
 
     if (secRes.status === 'fulfilled' && secRes.value) {
       setSections(secRes.value);
@@ -160,14 +172,17 @@ export default function HomePage({ publicHome = false }) {
     if (favRes.status === 'fulfilled' && Array.isArray(favRes.value)) {
       setFavoriteIds(new Set(favRes.value.map((f) => f.destinationId)));
     }
+    setWakingUp(false);
     setLoading(false);
   };
 
   useEffect(() => {
-    const signal = { active: true };
+    const abortController = new AbortController();
+    const signal = { active: true, abortController };
     loadHomeData(signal);
     return () => {
       signal.active = false;
+      abortController.abort();
     };
   }, [isUserAuthenticated, user?.token]);
 
@@ -476,7 +491,17 @@ export default function HomePage({ publicHome = false }) {
           </div>
 
           {loading ? (
-            <SkeletonGrid count={6} />
+            <>
+              {wakingUp && (
+                <div className="alert alert-info d-flex align-items-center gap-2 rounded-4 mb-3" role="status">
+                  <span className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
+                  <span className="small fw-semibold">
+                    Waking up TravelAI server... This may take up to a minute on the first visit.
+                  </span>
+                </div>
+              )}
+              <SkeletonGrid count={6} />
+            </>
           ) : loadError ? (
             <div className="bg-white rounded-4 p-4 text-center border border-danger-subtle">
               <i className="fa-solid fa-cloud-exclamation text-danger fs-3 mb-2 d-block" />

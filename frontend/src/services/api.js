@@ -65,14 +65,47 @@ export class ApiError extends Error {
 const GET_CACHE = new Map();
 const IN_FLIGHT_GET = new Map();
 const DEFAULT_TIMEOUT_MS = 55000;
+const GET_RECOVERY_WINDOW_MS = 65000;
+const GET_ATTEMPT_TIMEOUT_MS = 18000;
+const BASE_RETRY_DELAY_MS = 1500;
+const MAX_RETRY_DELAY_MS = 12000;
 const TRANSIENT_STATUSES = new Set([408, 502, 503, 504]);
 
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function createAbortError() {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('The operation was aborted.', 'AbortError');
+  }
+  const err = new Error('The operation was aborted.');
+  err.name = 'AbortError';
+  return err;
+}
+
+function delay(ms, signal) {
+  if (ms <= 0) return Promise.resolve();
+  if (signal?.aborted) return Promise.reject(createAbortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
+function computeBackoffWithJitter(attempt, maxAllowedMs) {
+  const exponential = Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * Math.pow(2, Math.max(0, attempt - 1)));
+  const jitterFactor = 0.85 + Math.random() * 0.3;
+  return Math.min(Math.round(exponential * jitterFactor), Math.max(0, maxAllowedMs));
 }
 
 export function isRetryableError(err) {
-  if (!err) return false;
+  if (!err || err.name === 'AbortError') return false;
   return err.status === 0 || TRANSIENT_STATUSES.has(err.status);
 }
 
@@ -106,15 +139,30 @@ export async function apiRequest(path, options = {}) {
     headers: customHeaders = {},
     skipAuthRedirect = false,
     cacheTtlMs = 0,
-    timeoutMs = DEFAULT_TIMEOUT_MS,
+    timeoutMs,
     skipCacheInvalidation = false,
     retries,
+    signal,
+    onRetry,
   } = options;
 
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
   const upperMethod = String(method || 'GET').toUpperCase();
-  const maxRetries = typeof retries === 'number' ? Math.max(0, retries) : upperMethod === 'GET' ? 2 : 0;
+  const isIdempotentGet = upperMethod === 'GET';
+  // Never automatically retry mutating requests (POST, PUT, PATCH, DELETE)
+  const canRetry = isIdempotentGet && retries !== 0;
+  const maxRetries = canRetry ? (typeof retries === 'number' ? Math.max(0, retries) : 6) : 0;
+  const recoveryWindowMs =
+    typeof timeoutMs === 'number' && timeoutMs > 0
+      ? timeoutMs
+      : isIdempotentGet && canRetry
+      ? GET_RECOVERY_WINDOW_MS
+      : DEFAULT_TIMEOUT_MS;
   const requestKey = `${token ? token.slice(-12) : 'anon'}:${path}`;
-  const cacheKey = upperMethod === 'GET' && cacheTtlMs > 0 ? requestKey : null;
+  const cacheKey = isIdempotentGet && cacheTtlMs > 0 ? requestKey : null;
 
   if (cacheKey && GET_CACHE.has(cacheKey)) {
     const entry = GET_CACHE.get(cacheKey);
@@ -125,8 +173,39 @@ export async function apiRequest(path, options = {}) {
   }
 
   // Deduplicate concurrent identical GET requests (e.g., StrictMode / shared widgets)
-  if (upperMethod === 'GET' && IN_FLIGHT_GET.has(requestKey)) {
-    return IN_FLIGHT_GET.get(requestKey);
+  if (isIdempotentGet && IN_FLIGHT_GET.has(requestKey)) {
+    const shared = IN_FLIGHT_GET.get(requestKey);
+    if (typeof onRetry === 'function') {
+      shared.retryListeners.add(onRetry);
+    }
+    if (!signal) {
+      shared.retain();
+      return shared.promise.finally(() => shared.release(false));
+    }
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        reject(createAbortError());
+        return;
+      }
+      shared.retain();
+      const onAbort = () => {
+        shared.release(true);
+        reject(createAbortError());
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      shared.promise.then(
+        (val) => {
+          signal.removeEventListener('abort', onAbort);
+          shared.release(false);
+          resolve(val);
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          shared.release(false);
+          reject(err);
+        }
+      );
+    });
   }
 
   // Only clear cached catalog data on mutations that affect visible catalog state
@@ -151,9 +230,16 @@ export async function apiRequest(path, options = {}) {
     ? path
     : `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
-  const executeOnce = async () => {
+  const executeOnce = async (attemptTimeoutMs, attemptSignal) => {
+    if (attemptSignal?.aborted) {
+      throw createAbortError();
+    }
     const controller = new AbortController();
-    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const onExternalAbort = () => controller.abort();
+    if (attemptSignal) {
+      attemptSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = attemptTimeoutMs > 0 ? setTimeout(() => controller.abort(), attemptTimeoutMs) : null;
 
     let response;
     try {
@@ -164,6 +250,9 @@ export async function apiRequest(path, options = {}) {
         signal: controller.signal,
       });
     } catch (err) {
+      if (attemptSignal?.aborted) {
+        throw createAbortError();
+      }
       if (err?.name === 'AbortError') {
         throw new ApiError(
           'The server is taking longer than expected to respond (it may be waking up). Please try again in a moment.',
@@ -172,12 +261,13 @@ export async function apiRequest(path, options = {}) {
         );
       }
       throw new ApiError(
-        'Unable to reach the TravelAI server. Please check your connection and try again.',
+        'Unable to reach the TravelAI server (it may be waking up from sleep). Please check your connection and try again.',
         0,
         null
       );
     } finally {
       if (timer) clearTimeout(timer);
+      if (attemptSignal) attemptSignal.removeEventListener('abort', onExternalAbort);
     }
 
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
@@ -216,33 +306,109 @@ export async function apiRequest(path, options = {}) {
     return data;
   };
 
-  const execute = async () => {
+  const retryListeners = new Set();
+  if (typeof onRetry === 'function') {
+    retryListeners.add(onRetry);
+  }
+
+  const execute = async (attemptSignal) => {
+    const startedAt = Date.now();
+    const deadline = startedAt + recoveryWindowMs;
     let attempt = 0;
+
     while (true) {
+      if (attemptSignal?.aborted) {
+        throw createAbortError();
+      }
+      const remainingMs = deadline - Date.now();
+      const attemptTimeoutMs = canRetry
+        ? Math.min(GET_ATTEMPT_TIMEOUT_MS, Math.max(1000, remainingMs))
+        : recoveryWindowMs;
+
       try {
-        const data = await executeOnce();
+        const data = await executeOnce(attemptTimeoutMs, attemptSignal);
         if (cacheKey) {
           GET_CACHE.set(cacheKey, { data, expiresAt: Date.now() + cacheTtlMs });
         }
         return data;
       } catch (err) {
-        if (attempt < maxRetries && isRetryableError(err)) {
-          attempt += 1;
-          await delay(1500 * attempt);
-          continue;
+        if (attemptSignal?.aborted || err?.name === 'AbortError') {
+          throw createAbortError();
         }
-        throw err;
+        const timeLeft = deadline - Date.now();
+        if (!canRetry || attempt >= maxRetries || !isRetryableError(err) || timeLeft <= 1200) {
+          throw err;
+        }
+        attempt += 1;
+        const waitMs = computeBackoffWithJitter(attempt, timeLeft - 1000);
+        if (waitMs <= 0) {
+          throw err;
+        }
+        retryListeners.forEach((cb) => {
+          try {
+            cb({ attempt, delayMs: waitMs, elapsedMs: Date.now() - startedAt, remainingMs: timeLeft });
+          } catch {
+            // ignore callback errors
+          }
+        });
+        await delay(waitMs, attemptSignal);
       }
     }
   };
 
-  if (upperMethod === 'GET') {
-    const promise = execute().finally(() => {
+  if (isIdempotentGet) {
+    // Shared GETs run on a reference-counted AbortController: unmounting one widget
+    // does not abort another widget's request, but if ALL callers abort/unmount,
+    // the shared retry loop is cancelled immediately.
+    const sharedController = new AbortController();
+    let activeCallers = 1;
+    let settled = false;
+    const retain = () => {
+      activeCallers += 1;
+    };
+    const release = (abortedByCaller) => {
+      activeCallers = Math.max(0, activeCallers - 1);
+      if (abortedByCaller && activeCallers === 0 && !settled) {
+        sharedController.abort();
+      }
+    };
+
+    const sharedPromise = execute(sharedController.signal).finally(() => {
+      settled = true;
       IN_FLIGHT_GET.delete(requestKey);
     });
-    IN_FLIGHT_GET.set(requestKey, promise);
-    return promise;
+    // Prevent unhandled rejection when all callers abort synchronously before attaching .then()
+    sharedPromise.catch(() => {});
+    IN_FLIGHT_GET.set(requestKey, { promise: sharedPromise, retryListeners, retain, release });
+
+    if (!signal) {
+      return sharedPromise;
+    }
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        release(true);
+        reject(createAbortError());
+        return;
+      }
+      const onAbort = () => {
+        release(true);
+        reject(createAbortError());
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      sharedPromise.then(
+        (val) => {
+          signal.removeEventListener('abort', onAbort);
+          release(false);
+          resolve(val);
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          release(false);
+          reject(err);
+        }
+      );
+    });
   }
 
-  return execute();
+  return execute(signal);
 }

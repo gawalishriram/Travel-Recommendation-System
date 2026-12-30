@@ -69,6 +69,7 @@ export default function DestinationDetailsPage() {
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [alert, setAlert] = useState(null);
@@ -103,8 +104,9 @@ export default function DestinationDetailsPage() {
     setReviewSummary(sumData);
   }, [id, reviewSort]);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (abortSignal) => {
     setLoading(true);
+    setWakingUp(false);
     setNotFound(false);
     setLoadError('');
     setRouteOrigin(null);
@@ -114,7 +116,12 @@ export default function DestinationDetailsPage() {
     setWeather(null);
     try {
       const [destData, pkgData, revPageData, sumData, videoData, similarData] = await Promise.all([
-        destinationService.getById(id, user?.token),
+        destinationService.getById(id, user?.token, {
+          signal: abortSignal,
+          onRetry: () => {
+            if (!abortSignal?.aborted) setWakingUp(true);
+          },
+        }),
         packageService.getByDestination(id).catch(() => []),
         reviewService.getPageForDestination(id, reviewSort, 0, 6).catch(() => null),
         reviewService.getSummaryForDestination(id).catch(() => null),
@@ -160,18 +167,24 @@ export default function DestinationDetailsPage() {
         setEligibleBooking(completedUnreviewed || null);
       }
     } catch (err) {
+      if (abortSignal?.aborted || err?.name === 'AbortError') return;
       if (err?.status === 404) {
         setNotFound(true);
       } else {
         setLoadError(err?.message || 'Unable to reach the TravelAI server. Please try again.');
       }
     } finally {
-      setLoading(false);
+      if (!abortSignal?.aborted) {
+        setWakingUp(false);
+        setLoading(false);
+      }
     }
   }, [id, isUserAuthenticated, user?.token, reviewSort]);
 
   useEffect(() => {
-    loadAll();
+    const controller = new AbortController();
+    loadAll(controller.signal);
+    return () => controller.abort();
   }, [loadAll]);
 
   const handleSortChange = async (nextSort) => {
@@ -399,7 +412,11 @@ export default function DestinationDetailsPage() {
         {loading ? (
           <div className="bg-white rounded-4 p-5 text-center border">
             <div className="spinner-border text-primary mb-2" />
-            <div className="text-muted">Loading destination details...</div>
+            <div className="text-muted">
+              {wakingUp
+                ? 'Waking up TravelAI server... This may take up to a minute on the first visit.'
+                : 'Loading destination details...'}
+            </div>
           </div>
         ) : loadError ? (
           <div className="bg-white rounded-4 p-5 text-center border border-danger-subtle">
@@ -407,7 +424,7 @@ export default function DestinationDetailsPage() {
             <h4 className="fw-bold">Unable to Load Destination</h4>
             <p className="text-muted">{loadError}</p>
             <div className="d-flex justify-content-center gap-2 flex-wrap">
-              <button type="button" className="btn btn-primary rounded-pill px-4" onClick={loadAll}>
+              <button type="button" className="btn btn-primary rounded-pill px-4" onClick={() => loadAll()}>
                 <i className="fa-solid fa-rotate-right me-1" /> Retry
               </button>
               <Link to="/destinations" className="btn btn-outline-secondary rounded-pill px-4">

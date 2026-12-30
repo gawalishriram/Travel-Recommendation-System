@@ -58,6 +58,7 @@ export default function DestinationsPage() {
   const [data, setData] = useState({ destinations: [], totalPages: 1, totalElements: 0, currentPage: 0 });
   const [favoriteIds, setFavoriteIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
   const [loadError, setLoadError] = useState('');
   const requestSeqRef = useRef(0);
   const suggestionSeqRef = useRef(0);
@@ -133,40 +134,54 @@ export default function DestinationsPage() {
     return () => clearTimeout(timer);
   }, [q]);
 
-  const loadDestinations = useCallback(async () => {
+  const loadDestinations = useCallback(async (abortSignal) => {
     const seq = ++requestSeqRef.current;
     setLoading(true);
+    setWakingUp(false);
     setLoadError('');
     try {
-      const res = await destinationService.getPaginated({
-        q: debouncedQ.trim(),
-        country,
-        state: stateFilter,
-        category,
-        season,
-        maxBudget,
-        maxDuration,
-        minRating,
-        sortBy,
-        page,
-        size: 9,
-      });
-      if (seq !== requestSeqRef.current) return;
+      const res = await destinationService.getPaginated(
+        {
+          q: debouncedQ.trim(),
+          country,
+          state: stateFilter,
+          category,
+          season,
+          maxBudget,
+          maxDuration,
+          minRating,
+          sortBy,
+          page,
+          size: 9,
+        },
+        {
+          signal: abortSignal,
+          onRetry: () => {
+            if (seq === requestSeqRef.current && !abortSignal?.aborted) {
+              setWakingUp(true);
+            }
+          },
+        }
+      );
+      if (seq !== requestSeqRef.current || abortSignal?.aborted) return;
       setData(res || { destinations: [], totalPages: 1, totalElements: 0, currentPage: 0 });
     } catch (err) {
-      if (seq !== requestSeqRef.current) return;
+      if (seq !== requestSeqRef.current || abortSignal?.aborted || err?.name === 'AbortError') return;
       const msg = err.message || 'Failed to load destinations.';
       setLoadError(msg);
       showToast(msg, 'error');
     } finally {
-      if (seq === requestSeqRef.current) {
+      if (seq === requestSeqRef.current && !abortSignal?.aborted) {
+        setWakingUp(false);
         setLoading(false);
       }
     }
   }, [debouncedQ, country, stateFilter, category, season, maxBudget, maxDuration, minRating, sortBy, page, showToast]);
 
   useEffect(() => {
-    loadDestinations();
+    const controller = new AbortController();
+    loadDestinations(controller.signal);
+    return () => controller.abort();
   }, [loadDestinations]);
 
   const handleToggleFavorite = async (destId) => {
@@ -583,13 +598,23 @@ export default function DestinationsPage() {
 
         {/* RESULTS */}
         {loading ? (
-          <SkeletonGrid count={6} />
+          <>
+            {wakingUp && (
+              <div className="alert alert-info d-flex align-items-center gap-2 rounded-4 mb-3" role="status">
+                <span className="spinner-border spinner-border-sm text-primary" aria-hidden="true" />
+                <span className="small fw-semibold">
+                  Waking up TravelAI server... This may take up to a minute on the first visit.
+                </span>
+              </div>
+            )}
+            <SkeletonGrid count={6} />
+          </>
         ) : loadError ? (
           <div className="bg-white rounded-4 border border-danger-subtle p-5 text-center">
             <i className="fa-solid fa-cloud-exclamation fa-3x text-danger mb-3" />
             <h5 className="fw-bold">Unable to load destinations</h5>
             <p className="text-muted">{loadError}</p>
-            <button type="button" className="btn btn-primary rounded-pill px-4" onClick={loadDestinations}>
+            <button type="button" className="btn btn-primary rounded-pill px-4" onClick={() => loadDestinations()}>
               <i className="fa-solid fa-rotate-right me-1" /> Retry
             </button>
           </div>
